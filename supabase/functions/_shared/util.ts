@@ -24,7 +24,8 @@ export function env(k: string): string {
 
 // Catalogo autoritativo: SKU -> { nome, prezzo (IVA incl.), stock, ... }
 // Carica l'index pubblico del sito (fonte unica dei prezzi; MAI fidarsi del client).
-export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; }
+// sup = fornitore ("activeshop" | "weelko" | ...); se assente si assume "activeshop".
+export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; sup?: string; }
 let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {

@@ -36,6 +36,9 @@ supabase secrets set \
   SHIPPING_FLAT_EUR=0 \
   ADMIN_EMAIL=tua@email.it \
   RESEND_API_KEY=re_xxx            # opzionale (email). Senza, l'ordine si registra lo stesso.
+  # SHOP_FROM="FM Design <ordini@tuodominio.it>"  # opzionale: mittente VERIFICATO su Resend
+  #   per le email AI CLIENTI (es. avviso spedizioni multiple). Senza, le email ai clienti
+  #   sono disattivate (onboarding@resend.dev invia solo al titolare).
 # ActiveShop: NON impostare SUBMIT_AUTO (resta spento). Le creds servono solo quando andremo live:
 #   ACTIVESHOP_USER / ACTIVESHOP_PASS  → lasciare NON impostate per ora.
 
