@@ -200,9 +200,29 @@ main{max-width:var(--maxw);margin:0 auto;
   .price{font-size:17px}
   .add{width:30px;height:30px}
 }
+/* HERO — schermata iniziale ripresa dalla vetrina FM Design */
+.hero{height:100vh;min-height:520px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;padding:0 20px;background:var(--bg)}
+.hero-bg-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:'Bebas Neue',sans-serif;font-size:clamp(120px,22vw,320px);color:rgba(17,17,17,.06);letter-spacing:-4px;user-select:none;white-space:nowrap;pointer-events:none}
+.hero-logo{width:110px;max-width:42vw;margin-bottom:28px;position:relative;animation:fadeUp 1s ease both}
+.hero h1{font-family:'Bebas Neue',sans-serif;font-size:clamp(52px,9vw,120px);line-height:.9;letter-spacing:2px;margin:0;position:relative;animation:fadeUp 1s ease .15s both}
+.hero-sub{font-size:12px;letter-spacing:5px;font-weight:500;margin-top:22px;opacity:.6;position:relative;animation:fadeUp 1s ease .3s both}
+.hero-line{width:60px;height:2px;background:var(--black);margin:24px auto;animation:fadeUp 1s ease .4s both}
+.hero-scroll{font-size:10px;letter-spacing:4px;font-weight:600;opacity:.5;text-transform:uppercase;cursor:pointer;background:none;border:none;color:inherit;font-family:inherit;position:relative;animation:fadeUp 1s ease .5s both}
+.hero-scroll:hover{opacity:.85}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 </style>
 </head>
 <body>
+
+<!-- HERO — schermata iniziale ripresa dalla vetrina FM Design -->
+<section class="hero" id="hero">
+  <div class="hero-bg-text">DESIGN</div>
+  <img src="../Images 2/foto2.png" class="hero-logo" alt="FM Design">
+  <h1>FM<br>DESIGN</h1>
+  <p class="hero-sub">FORNITURE PROFESSIONALI PER PARRUCCHIERI</p>
+  <div class="hero-line"></div>
+  <button class="hero-scroll" type="button" onclick="document.querySelector('header').scrollIntoView({behavior:'smooth'})">↓ Esplora il catalogo</button>
+</section>
 
 <header>
   <div class="bar">
@@ -211,7 +231,6 @@ main{max-width:var(--maxw);margin:0 auto;
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="q" type="search" placeholder="Cerca prodotti, marche…" autocomplete="off">
     </label>
-    <a class="vetrina" href="#" id="vetrina-link">← Vetrina</a>
     <button class="hbtn" id="cart-btn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M6 6 5 2H2"/></svg>
       <span class="lab">Carrello</span> <span class="cartcount" id="cart-count" hidden>0</span>
