@@ -103,6 +103,15 @@ Deno.serve(async (req) => {
         const resendKey = Deno.env.get("RESEND_API_KEY");
         const adminEmail = Deno.env.get("ADMIN_EMAIL");
         if (resendKey && adminEmail) {
+          // --- helper per l'email HTML (brand FM Design: nero/oro, spigoli vivi) ---
+          const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+          const eur = (n: unknown) => Number(n).toFixed(2).replace(".", ",") + " \u20AC";
+          const SUP_UI: Record<"auto" | "manual", { color: string; badge: string }> = {
+            auto: { color: "#2e7d4f", badge: "INOLTRO AUTOMATICO" },
+            manual: { color: "#a23a2a", badge: "DA ORDINARE A MANO" },
+          };
+
+          // versione TESTO (fallback per client senza HTML)
           const sections = supplierKeys.map((s) => {
             const meta = SUPPLIERS[s];
             const head = meta.mode === "auto"
@@ -120,6 +129,28 @@ Deno.serve(async (req) => {
           for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
           const xmlB64 = btoa(bin);
           const docLabel = order.wants_invoice ? "fattura" : "corrispettivo";
+
+          // versione HTML brandizzata (header nero + fascia oro; card fornitore colorate)
+          const supplierCards = supplierKeys.map((s) => {
+            const meta = SUPPLIERS[s];
+            const ui = SUP_UI[meta.mode];
+            const sub = meta.mode === "auto"
+              ? "Nessuna azione: l'ordine viene inoltrato in automatico al fornitore."
+              : `Da ordinare a mano su ${esc(meta.name)} e spedire al cliente.`;
+            const prodRows = groups.get(s)!.map((i) =>
+              `<tr><td style="padding:9px 0;border-bottom:1px solid #e6e3de;font:400 14px Arial,Helvetica,sans-serif;color:#111;"><strong>${esc(i.qty)}&#215;</strong> ${esc(i.name)}<div style="font:400 11px Arial,Helvetica,sans-serif;color:#9a9a9a;letter-spacing:1px;margin-top:2px;">COD. ${esc(i.sku)}</div></td><td align="right" style="padding:9px 0;border-bottom:1px solid #e6e3de;font:700 14px Arial,Helvetica,sans-serif;color:#111;white-space:nowrap;vertical-align:top;">${eur(i.line_total_eur)}</td></tr>`
+            ).join("");
+            return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin:0 0 16px;background:#ffffff;border:1px solid #e0ddd8;border-left:5px solid ${ui.color};"><tr><td style="background:${ui.color};padding:11px 16px;"><span style="font:700 13px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#ffffff;text-transform:uppercase;">${esc(meta.name)}</span><span style="float:right;font:700 10px Arial,Helvetica,sans-serif;letter-spacing:1px;color:${ui.color};background:#ffffff;padding:4px 8px;text-transform:uppercase;">${ui.badge}</span></td></tr><tr><td style="padding:8px 16px;background:#faf9f7;font:600 11px Arial,Helvetica,sans-serif;letter-spacing:.3px;color:#6a6a6a;border-bottom:1px solid #eceae6;">${sub}</td></tr><tr><td style="padding:2px 16px 12px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;">${prodRows}</table></td></tr></table>`;
+          }).join("");
+
+          const mixBanner = nShipments > 1
+            ? `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin:0 0 16px;"><tr><td style="background:#f6ecd0;border:1px solid #e0c97a;padding:12px 16px;font:700 13px Arial,Helvetica,sans-serif;letter-spacing:.5px;color:#7a5f30;">ORDINE MISTO &#8212; ${nShipments} fornitori, ${nShipments} spedizioni separate al cliente</td></tr></table>`
+            : "";
+
+          const shipName = esc([order.customer_first, order.customer_last].filter(Boolean).join(" "));
+          const brandHeader = `<tr><td style="background:#111111;padding:22px 24px;" align="center"><span style="font:800 22px Arial,Helvetica,sans-serif;letter-spacing:7px;color:#f5f5f5;text-transform:uppercase;">FM&#160;DESIGN</span><span style="font:700 10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#111111;background:#c8a96e;padding:3px 7px;margin-left:6px;">SHOP</span></td></tr>`;
+          const adminHtml = `<div style="margin:0;padding:24px 0;background:#b0b0b0;font-family:Arial,Helvetica,sans-serif;"><table width="600" cellpadding="0" cellspacing="0" role="presentation" align="center" style="border-collapse:collapse;width:600px;max-width:100%;margin:0 auto;background:#f5f5f5;">${brandHeader}<tr><td style="padding:20px 24px;border-bottom:3px solid #c8a96e;"><div style="font:700 12px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#8a8a8a;text-transform:uppercase;">Nuovo ordine pagato</div><div style="font:800 26px Arial,Helvetica,sans-serif;color:#111111;margin-top:3px;letter-spacing:1px;">${esc(order.external_number)}</div><table cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-top:12px;"><tr><td style="font:400 13px Arial,Helvetica,sans-serif;color:#777;padding:2px 14px 2px 0;">Cliente</td><td style="font:600 13px Arial,Helvetica,sans-serif;color:#111;padding:2px 0;">${esc(order.customer_email)}</td></tr><tr><td style="font:400 13px Arial,Helvetica,sans-serif;color:#777;padding:2px 14px 2px 0;">Totale</td><td style="font:800 16px Arial,Helvetica,sans-serif;color:#111;padding:2px 0;">${eur(order.total_eur)} <span style="font:400 11px Arial,Helvetica,sans-serif;color:#999;">IVA incl.</span></td></tr><tr><td style="font:400 13px Arial,Helvetica,sans-serif;color:#777;padding:2px 14px 2px 0;">Documento</td><td style="font:600 13px Arial,Helvetica,sans-serif;color:#111;padding:2px 0;text-transform:capitalize;">${esc(docLabel)}</td></tr></table></td></tr><tr><td style="padding:20px 24px 4px;"><div style="font:700 11px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#999;text-transform:uppercase;margin-bottom:12px;">Prodotti per fornitore</div>${mixBanner}${supplierCards}</td></tr><tr><td style="padding:8px 24px 18px;"><div style="font:700 11px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#999;text-transform:uppercase;margin-bottom:6px;">Spedizione a</div><div style="font:400 13px Arial,Helvetica,sans-serif;color:#444;line-height:1.5;">${shipName ? shipName + "<br>" : ""}${esc(order.ship_street)}<br>${esc(order.ship_postcode)} ${esc(order.ship_city)} ${esc(order.ship_province)}<br>${esc(order.customer_email)}</div></td></tr><tr><td style="background:#111111;padding:14px 24px;font:400 12px Arial,Helvetica,sans-serif;color:#bbbbbb;line-height:1.5;">In allegato <strong style="color:#c8a96e;">${esc(order.external_number)}.xml</strong> da importare in Danea EasyFatt<br>Strumenti &#9656; Importa &#9656; Documenti, tracciato "EasyfattDocuments".</td></tr></table></div>`;
+
           await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
@@ -127,6 +158,7 @@ Deno.serve(async (req) => {
               from: "FM Design Shop <onboarding@resend.dev>",
               to: [adminEmail],
               subject: `Nuovo ordine ${order.external_number} — ${order.total_eur} EUR${nShipments > 1 ? " (MISTO)" : ""}`,
+              html: adminHtml,
               text: `Ordine PAGATO ${order.external_number}\nCliente: ${order.customer_email}\nTotale: ${order.total_eur} EUR\nDocumento: ${docLabel}\n\nPRODOTTI PER FORNITORE:\n\n${sections}${mixNote}\n\nSpedizione a:\n${order.customer_first ?? ""} ${order.customer_last ?? ""}\n${order.ship_street ?? ""} ${order.ship_postcode ?? ""} ${order.ship_city ?? ""} ${order.ship_province ?? ""}\n\nIn allegato l'XML da importare in Danea EasyFatt (Strumenti > Importa > Documenti, tracciato "EasyfattDocuments").`,
               attachments: [{ filename: `${order.external_number}.xml`, content: xmlB64 }],
             }),
@@ -137,6 +169,8 @@ Deno.serve(async (req) => {
           // (onboarding@resend.dev puo' inviare solo al titolare, non ai clienti).
           const shopFrom = Deno.env.get("SHOP_FROM");
           if (shopFrom && nShipments > 1 && order.customer_email) {
+            const hi = order.customer_first ? " " + esc(order.customer_first) : "";
+            const customerHtml = `<div style="margin:0;padding:24px 0;background:#b0b0b0;font-family:Arial,Helvetica,sans-serif;"><table width="600" cellpadding="0" cellspacing="0" role="presentation" align="center" style="border-collapse:collapse;width:600px;max-width:100%;margin:0 auto;background:#f5f5f5;">${brandHeader}<tr><td style="padding:26px 24px;"><div style="font:800 20px Arial,Helvetica,sans-serif;color:#111;letter-spacing:.5px;">Grazie per il tuo ordine${hi}!</div><div style="font:700 13px Arial,Helvetica,sans-serif;color:#c8a96e;letter-spacing:1px;margin-top:4px;">${esc(order.external_number)}</div><p style="font:400 14px Arial,Helvetica,sans-serif;color:#444;line-height:1.6;margin:16px 0 0;">I prodotti che hai acquistato partono da magazzini diversi, quindi arriveranno in <strong>${nShipments} spedizioni separate</strong>. Nessun costo aggiuntivo per te: &egrave; solo una questione di logistica.</p><p style="font:400 14px Arial,Helvetica,sans-serif;color:#444;line-height:1.6;margin:12px 0 0;">Ti avviseremo appena ogni spedizione parte.</p></td></tr><tr><td style="background:#111111;padding:14px 24px;font:700 11px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#c8a96e;text-transform:uppercase;" align="center">FM Design</td></tr></table></div>`;
             await fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
@@ -144,6 +178,7 @@ Deno.serve(async (req) => {
                 from: shopFrom,
                 to: [order.customer_email],
                 subject: `Il tuo ordine ${order.external_number} — spedizioni separate`,
+                html: customerHtml,
                 text: `Ciao${order.customer_first ? " " + order.customer_first : ""},\n\ngrazie per il tuo ordine ${order.external_number}!\n\nI prodotti che hai acquistato partono da magazzini diversi, quindi arriveranno in ${nShipments} spedizioni separate. Nessun costo aggiuntivo per te: e' solo una questione di logistica.\n\nTi avviseremo appena ogni spedizione parte.\n\nGrazie,\nFM Design`,
               }),
             }).catch((e) => console.error("Email cliente fallita:", e));
