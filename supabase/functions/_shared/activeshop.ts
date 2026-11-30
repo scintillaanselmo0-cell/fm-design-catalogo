@@ -103,6 +103,20 @@ export const addItem = (t: string, quoteId: number, sku: string, qty: number) =>
     body: JSON.stringify({ cartItem: { sku, qty, quote_id: quoteId } }),
   }, t);
 
+// 3b. Svuota il carrello attivo. Magento /carts/mine è UNICO e PERSISTENTE per account:
+// se non si svuota, gli articoli si accumulano tra una stima e l'altra (spedizione sbagliata).
+// Va chiamato PRIMA di aggiungere gli articoli, sia per la stima che per l'ordine reale.
+export async function clearCart(t: string): Promise<void> {
+  try {
+    const items = await req<Array<{ item_id?: number }>>("/carts/mine/items", { method: "GET" }, t);
+    for (const it of items || []) {
+      if (it?.item_id != null) await req(`/carts/mine/items/${it.item_id}`, { method: "DELETE" }, t);
+    }
+  } catch (_e) {
+    // carrello non ancora esistente o già vuoto: nessun problema
+  }
+}
+
 // 4. Valuta
 export const availableCurrencies = (t: string, quoteId: number) =>
   req<string[]>("/activ-checkout/available-currencies", {
@@ -201,6 +215,7 @@ export async function placeDropshipOrder(input: PlaceOrderInput): Promise<{ orde
   const t = await getToken();
 
   const quoteId = await createCart(t);
+  await clearCart(t); // carrello pulito prima di comporre l'ordine reale
   for (const l of input.lines) await addItem(t, quoteId, l.sku, l.qty);
 
   await setCurrency(t, currency);
@@ -240,6 +255,7 @@ export async function estimateActiveShopShippingEUR(
     if (!lines.length) return 0;
     const t = await getToken();
     const quoteId = await createCart(t);
+    await clearCart(t); // parti SEMPRE da un carrello pulito (evita accumulo tra stime)
     for (const l of lines) await addItem(t, quoteId, l.sku, l.qty);
     await setCurrency(t, "EUR");
     const methods = (await estimateShipping(t, address)).filter((m) => m.available);

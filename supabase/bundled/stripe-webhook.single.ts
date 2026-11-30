@@ -267,6 +267,16 @@ export const addItem = (t: string, quoteId: number, sku: string, qty: number) =>
     body: JSON.stringify({ cartItem: { sku, qty, quote_id: quoteId } }),
   }, t);
 
+// Svuota il carrello attivo (Magento /carts/mine è unico e persistente → va pulito prima di riusarlo).
+export async function clearCart(t: string): Promise<void> {
+  try {
+    const items = await req<Array<{ item_id?: number }>>("/carts/mine/items", { method: "GET" }, t);
+    for (const it of items || []) {
+      if (it?.item_id != null) await req(`/carts/mine/items/${it.item_id}`, { method: "DELETE" }, t);
+    }
+  } catch (_e) { /* vuoto o inesistente: ok */ }
+}
+
 // 4. Valuta
 export const availableCurrencies = (t: string, quoteId: number) =>
   req<string[]>("/activ-checkout/available-currencies", {
@@ -365,6 +375,7 @@ export async function placeDropshipOrder(input: PlaceOrderInput): Promise<{ orde
   const t = await getToken();
 
   const quoteId = await createCart(t);
+  await clearCart(t); // carrello pulito prima di comporre l'ordine reale
   for (const l of input.lines) await addItem(t, quoteId, l.sku, l.qty);
 
   await setCurrency(t, currency);

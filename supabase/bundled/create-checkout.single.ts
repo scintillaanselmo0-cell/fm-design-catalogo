@@ -63,13 +63,20 @@ export function makeExternalNumber(): string {
 /* ===== ActiveShop: stima spedizione LIVE (EUR, IVA incl.) — NON crea ordini ===== */
 const AS_HOST = "https://b2b.activeshop.com.pl", AS_STORE = "B2B_PL_pl", AS_BASE = `${AS_HOST}/rest/${AS_STORE}/V1`;
 let _asTok: { token: string; exp: number } | null = null;
-async function asReq(path: string, body: unknown, token?: string): Promise<any> {
+async function asReq(path: string, body: unknown, token?: string, method = "POST"): Promise<any> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (token) h["Authorization"] = `Bearer ${token}`;
-  const r = await fetch(`${AS_BASE}${path}`, { method: "POST", headers: h, body: body != null ? JSON.stringify(body) : undefined });
+  const r = await fetch(`${AS_BASE}${path}`, { method, headers: h, body: body != null ? JSON.stringify(body) : undefined });
   const txt = await r.text();
   if (!r.ok) throw new Error(`ActiveShop ${r.status} @ ${path}: ${txt.slice(0, 200)}`);
   return txt ? JSON.parse(txt) : null;
+}
+// Svuota il carrello attivo (Magento /carts/mine è unico e persistente → va pulito prima di riusarlo).
+async function asClear(t: string): Promise<void> {
+  try {
+    const items = await asReq("/carts/mine/items", null, t, "GET");
+    for (const it of items || []) if (it?.item_id != null) await asReq(`/carts/mine/items/${it.item_id}`, null, t, "DELETE");
+  } catch (_e) { /* vuoto o inesistente: ok */ }
 }
 async function asToken(): Promise<string> {
   const now = Date.now();
@@ -84,6 +91,7 @@ async function estimateActiveShopShippingEUR(lines: { sku: string; qty: number }
     if (!lines.length) return 0;
     const t = await asToken();
     const quoteId = await asReq("/carts/mine", null, t);
+    await asClear(t); // parti SEMPRE da un carrello pulito (evita accumulo tra stime)
     for (const l of lines) await asReq("/carts/mine/items", { cartItem: { sku: l.sku, qty: l.qty, quote_id: quoteId } }, t);
     await asReq("/activ-checkout/set-currency", { currencyCode: "EUR" }, t);
     const methods = (await asReq("/carts/mine/estimate-shipping-methods", { address }, t) || []).filter((m: any) => m.available);
