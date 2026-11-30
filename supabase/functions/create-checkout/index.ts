@@ -12,16 +12,15 @@
  *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassando il calcolo per peso)
  *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
  *
- * Spedizione (per fornitore = per spedizione):
- *   - ActiveShop: stima LIVE dall'API (esatta) se ACTIVESHOP_USER/PASS sono impostati; altrimenti
- *     fallback alla tabella per peso (shipItalyByWeight in _shared/util.ts).
+ * Spedizione (per fornitore = per spedizione): calcolo LOCALE per peso (shipItalyByWeight in _shared/util.ts).
+ *   Funzione pura, senza stato condiviso → sicura in concorrenza e sempre uguale all'addebito Stripe.
+ *   Il calcolo LIVE di ActiveShop si usa SOLO per l'ordine reale (webhook, uno alla volta), non al checkout.
  *   - Weelko (senza peso): forfait SHIP_WEELKO_EUR.
  *   - SHIPPING_FLAT_EUR (>0): forza un forfait unico su tutto l'ordine, bypassando il calcolo.
  */
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10?target=deno";
 import { CORS, json, env, loadCatalog, makeExternalNumber, shipItalyByWeight } from "../_shared/util.ts";
-import { estimateActiveShopShippingEUR } from "../_shared/activeshop.ts";
 
 interface CartLine { sku: string; qty: number; }
 interface Body {
@@ -72,7 +71,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ---- Spedizione: LIVE da ActiveShop (esatta), con fallback alla tabella per peso. Per fornitore (= per spedizione). ----
+    // ---- Spedizione: calcolo LOCALE per peso, PER FORNITORE (= per spedizione). ----
+    // Funzione pura (nessuno stato condiviso): ogni cliente ha il proprio calcolo, anche in concorrenza,
+    // e l'importo mostrato coincide SEMPRE con quello addebitato su Stripe.
     // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
     // SHIP_WEELKO_EUR = forfait per i prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
     const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
@@ -81,37 +82,19 @@ Deno.serve(async (req) => {
     if (flatOverride > 0) {
       shipping = flatOverride;
     } else {
-      const grp = new Map<string, { kg: number; hasW: boolean; lines: { sku: string; qty: number }[] }>();
+      const grp = new Map<string, { kg: number; hasW: boolean }>();
       for (const l of body.items) {
         const p = catalog.get(String(l.sku))!; // già validato sopra
         const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
         const qty = Math.min(l.qty, p.s);
-        const g = grp.get(sup) ?? { kg: 0, hasW: false, lines: [] };
+        const g = grp.get(sup) ?? { kg: 0, hasW: false };
         const w = Number(p.w);
         if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
-        g.lines.push({ sku: p.k, qty });
         grp.set(sup, g);
       }
-      const addr = {
-        firstname: body.customer.first || "Cliente",
-        lastname: body.customer.last || "-",
-        street: [body.shipping?.street || "-"],
-        city: body.shipping?.city || "-",
-        postcode: body.shipping?.postcode || "",
-        country_id: body.shipping?.country || "IT",
-        region: body.shipping?.province || undefined,
-        telephone: body.customer.phone || "0000000000",
-      };
-      const canQuote = !!(body.shipping?.postcode && body.shipping?.city);
       for (const [sup, g] of grp) {
-        if (sup === "activeshop") {
-          const live = canQuote ? await estimateActiveShopShippingEUR(g.lines, addr) : null;
-          shipping += live != null ? live : shipItalyByWeight(g.kg); // LIVE esatta, altrimenti tabella
-        } else if (!g.hasW) {
-          shipping += weelkoShip;                                     // Weelko (senza peso) → forfait provvisorio
-        } else {
-          shipping += shipItalyByWeight(g.kg);
-        }
+        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait
+        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
       }
       shipping = +shipping.toFixed(2);
     }
