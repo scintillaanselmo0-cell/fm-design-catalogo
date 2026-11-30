@@ -34,8 +34,8 @@ supabase secrets set \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
   SHOP_URL=https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop \
   ADMIN_EMAIL=tua@email.it \
-  # Spedizione: di default calcolata PER FORNITORE col peso (tariffe Italia ActiveShop,
-  #   0-2kg 11€ / 2-10kg 16,50€ / 10-25kg 18€ / >25kg pallet 110€, LORDI IVA incl.).
+  # Spedizione: calcolata in locale PER FORNITORE col peso (tariffe reali FM calibrate, Italia, LORDI IVA incl.):
+  #   0-2kg 7,32€ / 2-10kg 10,98€ / 10-25kg 13,42€ / >25kg pallet 61€.
   # SHIP_WEELKO_EUR=20          # forfait spedizione prodotti senza peso (Weelko), finché non arrivano le tariffe reali
   # SHIPPING_FLAT_EUR=0         # se >0, forza un forfait unico su TUTTO l'ordine (bypassa il calcolo per peso)
   RESEND_API_KEY=re_xxx            # opzionale (email). Senza, l'ordine si registra lo stesso.

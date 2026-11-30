@@ -34,13 +34,13 @@ export function env(k: string): string {
 export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; sup?: string; w?: number; }
 let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
 
-// Spedizione Italia (tariffe ActiveShop GLS/pallet): importo LORDO (netto × 1.22, IVA IT) per il PESO TOTALE
-// di una spedizione. 0-2kg 11€ | 2.01-10kg 16,50€ | 10.01-25kg 18€ | >25kg pallet 110€ base (approssimato).
+// Spedizione Italia — tariffe REALI dell'account FM (calibrate via API), importi LORDI (IVA IT) per il PESO TOTALE
+// di una spedizione. 0-2kg 7,32€ | 2.01-10kg 10,98€ | 10.01-25kg 13,42€ | >25kg pallet Dachser 61€ base (approssimato).
 function shipItalyByWeight(kg: number): number {
-  if (kg <= 2) return 13.42;
-  if (kg <= 10) return 20.13;
-  if (kg <= 25) return 21.96;
-  return 134.20;
+  if (kg <= 2) return 7.32;
+  if (kg <= 10) return 10.98;
+  if (kg <= 25) return 13.42;
+  return 61.00;
 }
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
