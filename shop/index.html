@@ -210,6 +210,19 @@ main{max-width:var(--maxw);margin:0 auto;
 .hero-scroll{font-size:10px;letter-spacing:4px;font-weight:600;opacity:.5;text-transform:uppercase;cursor:pointer;background:none;border:none;color:inherit;font-family:inherit;position:relative;animation:fadeUp 1s ease .5s both}
 .hero-scroll:hover{opacity:.85}
 @keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+/* Rotellina + riepilogo spedizione nel checkout */
+[hidden]{display:none!important}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.co-summary{margin-top:14px}
+.co-summary h3{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:3px;text-transform:uppercase;font-weight:700;color:var(--muted);margin:0 0 6px}
+.sum-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sum-row .num{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.5px}
+.sum-tot{border-bottom:none;border-top:2px solid var(--black);margin-top:4px;font-weight:700}
+.sum-tot .num{font-size:28px}
+.sum-ship-free{color:#2e7d4f;font-weight:700}
+.co-edit{display:block;width:100%;background:none;border:none;color:var(--muted);font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;padding:12px;cursor:pointer;font-family:inherit;margin-top:4px}
+.co-edit:hover{color:var(--black)}
 </style>
 </head>
 <body>
@@ -478,9 +491,10 @@ function openCheckout(){
           </div>
         </div>
         <div class="co-err" id="co-err" hidden></div>
-        <button class="addbig" type="submit" id="co-submit">Vai al pagamento · ${EUR(tot)}</button>
-        <div class="ship-note">Pagamento sicuro con Stripe. Spedizione calcolata in base all'indirizzo.</div>
+        <button class="addbig" type="submit" id="co-submit">Calcola spedizione</button>
+        <div class="ship-note">Spedizione calcolata in base all'indirizzo. Pagamento sicuro con Stripe.</div>
       </form>
+      <div class="co-summary" id="co-summary" hidden></div>
     </div></div>`;
   document.body.appendChild(ov); document.body.style.overflow="hidden";
   const close=()=>{ov.remove();document.body.style.overflow="";};
@@ -488,26 +502,57 @@ function openCheckout(){
   ov.onclick=e=>{if(e.target===ov)close();};
   const inv=ov.querySelector("#co-inv"), fiscal=ov.querySelector("#co-fiscal");
   inv.onchange=()=>{fiscal.hidden=!inv.checked;};
-  const form=ov.querySelector("#co-form"), err=ov.querySelector("#co-err"), btn=ov.querySelector("#co-submit");
-  form.onsubmit=async(e)=>{
-    e.preventDefault();
-    err.hidden=true; btn.disabled=true; btn.textContent="Attendere…";
+  const form=ov.querySelector("#co-form"), err=ov.querySelector("#co-err"), btn=ov.querySelector("#co-submit"), summary=ov.querySelector("#co-summary");
+  const SPIN='<span class="spin"></span>';
+  const buildPayload=()=>{
     const f=new FormData(form), g=k=>(f.get(k)||"").toString().trim();
-    const payload={
+    return {
       items:cart.map(x=>({sku:x.k,qty:x.q})),
       customer:{email:g("email"),first:g("first"),last:g("last"),phone:g("phone")},
       shipping:{street:g("street"),city:g("city"),postcode:g("postcode"),province:g("province"),country:"IT"},
       wants_invoice:inv.checked,
       fiscal:inv.checked?{company:g("company"),vat:g("vat"),tax_code:g("tax_code"),sdi:g("sdi"),pec:g("pec")}:undefined
     };
+  };
+  const post=async(payload)=>{
+    const r=await fetch(CHECKOUT_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify(payload)});
+    const data=await r.json(); if(!r.ok)throw new Error(data.error||"Errore"); return data;
+  };
+
+  // STEP 1 — calcola la spedizione (rotellina) e mostra il riepilogo
+  form.onsubmit=async(e)=>{
+    e.preventDefault();
+    err.hidden=true; btn.disabled=true; btn.innerHTML=SPIN+"Calcolo spedizione…";
     try{
-      const r=await fetch(CHECKOUT_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify(payload)});
-      const data=await r.json();
-      if(!r.ok||!data.url)throw new Error(data.error||"Errore nel pagamento");
-      window.location.href=data.url;
+      const payload=buildPayload();
+      const est=await post({...payload,estimateOnly:true});
+      if(!est.ok)throw new Error(est.error||"Errore nel calcolo della spedizione");
+      const shipHtml = est.shipping_eur>0 ? `<span class="num">${EUR(est.shipping_eur)}</span>` : `<span class="num sum-ship-free">Gratuita</span>`;
+      summary.innerHTML=`
+        <h3>Riepilogo ordine</h3>
+        <div class="sum-row"><span>Subtotale</span><span class="num">${EUR(est.subtotal_eur)}</span></div>
+        <div class="sum-row"><span>Spedizione</span>${shipHtml}</div>
+        <div class="sum-row sum-tot"><span>Totale · IVA inclusa</span><span class="num">${EUR(est.total_eur)}</span></div>
+        <button class="addbig" id="co-pay">Vai al pagamento · ${EUR(est.total_eur)}</button>
+        <button class="co-edit" id="co-edit" type="button">← Modifica i dati</button>
+        <div class="ship-note">Pagamento sicuro con Stripe.</div>`;
+      form.hidden=true; summary.hidden=false;
+      ov.querySelector("#co-edit").onclick=()=>{ summary.hidden=true; form.hidden=false; btn.disabled=false; btn.innerHTML="Calcola spedizione"; };
+      // STEP 2 — vai al pagamento (crea sessione Stripe e reindirizza)
+      ov.querySelector("#co-pay").onclick=async()=>{
+        const pay=ov.querySelector("#co-pay"); pay.disabled=true; pay.innerHTML=SPIN+"Reindirizzamento…";
+        try{
+          const d=await post(payload);
+          if(!d.url)throw new Error(d.error||"Errore nel pagamento");
+          window.location.href=d.url;
+        }catch(ex){
+          pay.disabled=false; pay.innerHTML="Vai al pagamento · "+EUR(est.total_eur);
+          alert(ex.message||"Errore. Riprova.");
+        }
+      };
     }catch(ex){
       err.textContent=ex.message||"Errore. Riprova."; err.hidden=false;
-      btn.disabled=false; btn.textContent="Vai al pagamento · "+EUR(tot);
+      btn.disabled=false; btn.innerHTML="Calcola spedizione";
     }
   };
 }

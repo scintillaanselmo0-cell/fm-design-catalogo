@@ -30,6 +30,7 @@ interface Body {
   shipping?: { street?: string; city?: string; postcode?: string; province?: string; country?: string };
   wants_invoice?: boolean;
   fiscal?: { company?: string; vat?: string; tax_code?: string; sdi?: string; pec?: string };
+  estimateOnly?: boolean; // true = calcola solo subtotale+spedizione+totale, NON crea ordine né sessione Stripe
 }
 
 Deno.serve(async (req) => {
@@ -124,6 +125,12 @@ Deno.serve(async (req) => {
     }
 
     const total = +(subtotal + shipping).toFixed(2);
+
+    // Modalità "solo stima": ritorna i totali (per il riepilogo nel carrello) senza creare ordine/Stripe.
+    if (body.estimateOnly) {
+      return json({ ok: true, subtotal_eur: subtotal, shipping_eur: shipping, total_eur: total });
+    }
+
     const taxEur = +(total - total / 1.22).toFixed(2); // quota IVA 22% evidenziata
     const externalNumber = makeExternalNumber();
 
