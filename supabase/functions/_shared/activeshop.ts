@@ -228,6 +228,30 @@ export async function placeDropshipOrder(input: PlaceOrderInput): Promise<{ orde
 }
 
 // ─────────────────────────────────────────────────────────────
+// Stima LIVE della spedizione (EUR, IVA inclusa) per le righe e l'indirizzo cliente.
+// Ritorna il metodo più economico disponibile, oppure null se non calcolabile
+// (credenziali assenti, API KO, SKU non valido, nessun metodo) → il chiamante usa il fallback.
+// NON crea ordini: solo un preventivo.
+export async function estimateActiveShopShippingEUR(
+  lines: OrderLine[],
+  address: Address,
+): Promise<number | null> {
+  try {
+    if (!lines.length) return 0;
+    const t = await getToken();
+    const quoteId = await createCart(t);
+    for (const l of lines) await addItem(t, quoteId, l.sku, l.qty);
+    await setCurrency(t, "EUR");
+    const methods = (await estimateShipping(t, address)).filter((m) => m.available);
+    if (!methods.length) return null;
+    const cheapest = methods.sort((a, b) => a.price_incl_tax - b.price_incl_tax)[0];
+    return +Number(cheapest.price_incl_tax).toFixed(2);
+  } catch (_e) {
+    return null; // fallback gestito dal chiamante (tabella per peso)
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 function env(k: string): string {
   // Deno (Supabase Edge) o Node
   const v = (globalThis as any).Deno?.env?.get?.(k) ?? (globalThis as any).process?.env?.[k];

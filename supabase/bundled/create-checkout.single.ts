@@ -60,6 +60,41 @@ export function makeExternalNumber(): string {
   return `FMD-${y}-${t}`;
 }
 
+/* ===== ActiveShop: stima spedizione LIVE (EUR, IVA incl.) — NON crea ordini ===== */
+const AS_HOST = "https://b2b.activeshop.com.pl", AS_STORE = "B2B_PL_pl", AS_BASE = `${AS_HOST}/rest/${AS_STORE}/V1`;
+let _asTok: { token: string; exp: number } | null = null;
+async function asReq(path: string, body: unknown, token?: string): Promise<any> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h["Authorization"] = `Bearer ${token}`;
+  const r = await fetch(`${AS_BASE}${path}`, { method: "POST", headers: h, body: body != null ? JSON.stringify(body) : undefined });
+  const txt = await r.text();
+  if (!r.ok) throw new Error(`ActiveShop ${r.status} @ ${path}: ${txt.slice(0, 200)}`);
+  return txt ? JSON.parse(txt) : null;
+}
+async function asToken(): Promise<string> {
+  const now = Date.now();
+  if (_asTok && _asTok.exp > now + 60_000) return _asTok.token;
+  const token = await asReq("/integration/customer/token", { username: env("ACTIVESHOP_USER"), password: env("ACTIVESHOP_PASS") });
+  _asTok = { token, exp: now + 50 * 60_000 };
+  return token;
+}
+// Ritorna il metodo più economico (EUR IVA incl.) o null → fallback tabella per peso.
+async function estimateActiveShopShippingEUR(lines: { sku: string; qty: number }[], address: any): Promise<number | null> {
+  try {
+    if (!lines.length) return 0;
+    const t = await asToken();
+    const quoteId = await asReq("/carts/mine", null, t);
+    for (const l of lines) await asReq("/carts/mine/items", { cartItem: { sku: l.sku, qty: l.qty, quote_id: quoteId } }, t);
+    await asReq("/activ-checkout/set-currency", { currencyCode: "EUR" }, t);
+    const methods = (await asReq("/carts/mine/estimate-shipping-methods", { address }, t) || []).filter((m: any) => m.available);
+    if (!methods.length) return null;
+    const cheapest = methods.sort((a: any, b: any) => a.price_incl_tax - b.price_incl_tax)[0];
+    return +Number(cheapest.price_incl_tax).toFixed(2);
+  } catch (_e) {
+    return null;
+  }
+}
+
 
 /* ===== create-checkout ===== */
 /**
@@ -75,8 +110,9 @@ export function makeExternalNumber(): string {
  *   SHOP_URL                  (es. https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop)
  *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassa il calcolo per peso)
  *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
+ *   ACTIVESHOP_USER / ACTIVESHOP_PASS  (per la stima spedizione LIVE; senza, si usa la tabella per peso)
  *
- * Spedizione: di default PER FORNITORE (= per spedizione) con tariffe Italia ActiveShop per peso (shipItalyByWeight).
+ * Spedizione (per fornitore): ActiveShop = stima LIVE dall'API (fallback tabella per peso); Weelko = SHIP_WEELKO_EUR.
  */
 
 interface CartLine { sku: string; qty: number; }
@@ -127,28 +163,46 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ---- Spedizione: calcolata PER SPEDIZIONE (= per fornitore), tariffe Italia per peso (lordo, IVA incl.) ----
+    // ---- Spedizione: LIVE da ActiveShop (esatta), con fallback alla tabella per peso. Per fornitore (= per spedizione). ----
     // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
-    // SHIP_WEELKO_EUR = forfait per la spedizione dei prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
+    // SHIP_WEELKO_EUR = forfait per i prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
     const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
     const weelkoShip = Number(Deno.env.get("SHIP_WEELKO_EUR") ?? "20");
     let shipping = 0;
     if (flatOverride > 0) {
       shipping = flatOverride;
     } else {
-      const grp = new Map<string, { kg: number; hasW: boolean }>();
+      const grp = new Map<string, { kg: number; hasW: boolean; lines: { sku: string; qty: number }[] }>();
       for (const l of body.items) {
         const p = catalog.get(String(l.sku))!; // già validato sopra
         const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
         const qty = Math.min(l.qty, p.s);
-        const g = grp.get(sup) ?? { kg: 0, hasW: false };
+        const g = grp.get(sup) ?? { kg: 0, hasW: false, lines: [] };
         const w = Number(p.w);
         if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
+        g.lines.push({ sku: p.k, qty });
         grp.set(sup, g);
       }
+      const addr = {
+        firstname: body.customer.first || "Cliente",
+        lastname: body.customer.last || "-",
+        street: [body.shipping?.street || "-"],
+        city: body.shipping?.city || "-",
+        postcode: body.shipping?.postcode || "",
+        country_id: body.shipping?.country || "IT",
+        region: body.shipping?.province || undefined,
+        telephone: body.customer.phone || "0000000000",
+      };
+      const canQuote = !!(body.shipping?.postcode && body.shipping?.city);
       for (const [sup, g] of grp) {
-        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait provvisorio
-        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
+        if (sup === "activeshop") {
+          const live = canQuote ? await estimateActiveShopShippingEUR(g.lines, addr) : null;
+          shipping += live != null ? live : shipItalyByWeight(g.kg); // LIVE esatta, altrimenti tabella
+        } else if (!g.hasW) {
+          shipping += weelkoShip;                                     // Weelko (senza peso) → forfait provvisorio
+        } else {
+          shipping += shipItalyByWeight(g.kg);
+        }
       }
       shipping = +shipping.toFixed(2);
     }
