@@ -31,8 +31,17 @@ export function env(k: string): string {
 
 // Catalogo autoritativo: SKU -> { nome, prezzo (IVA incl.), stock, ... }
 // Carica l'index pubblico del sito (fonte unica dei prezzi; MAI fidarsi del client).
-export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; }
+export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; sup?: string; w?: number; }
 let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
+
+// Spedizione Italia (tariffe ActiveShop GLS/pallet): importo LORDO (netto × 1.22, IVA IT) per il PESO TOTALE
+// di una spedizione. 0-2kg 11€ | 2.01-10kg 16,50€ | 10.01-25kg 18€ | >25kg pallet 110€ base (approssimato).
+function shipItalyByWeight(kg: number): number {
+  if (kg <= 2) return 13.42;
+  if (kg <= 10) return 20.13;
+  if (kg <= 25) return 21.96;
+  return 134.20;
+}
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
   if (_cache && Date.now() - _cache.at < 5 * 60_000) return _cache.map;
@@ -64,7 +73,10 @@ export function makeExternalNumber(): string {
  *   SUPABASE_URL              (automatico in Edge)
  *   SUPABASE_SERVICE_ROLE_KEY (automatico in Edge)
  *   SHOP_URL                  (es. https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop)
- *   SHIPPING_FLAT_EUR         (opzionale, default 0 — spedizione forfettaria finché non colleghiamo ActiveShop)
+ *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassa il calcolo per peso)
+ *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
+ *
+ * Spedizione: di default PER FORNITORE (= per spedizione) con tariffe Italia ActiveShop per peso (shipItalyByWeight).
  */
 
 interface CartLine { sku: string; qty: number; }
@@ -89,7 +101,6 @@ Deno.serve(async (req) => {
     const stripe = new Stripe(env("STRIPE_SECRET_KEY"), { apiVersion: "2024-12-18.acacia" });
     const supa = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
     const shopUrl = env("SHOP_URL");
-    const shippingFlat = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
 
     // Ricalcolo prezzi lato server + verifica stock
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
@@ -116,15 +127,41 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (shippingFlat > 0) {
+    // ---- Spedizione: calcolata PER SPEDIZIONE (= per fornitore), tariffe Italia per peso (lordo, IVA incl.) ----
+    // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
+    // SHIP_WEELKO_EUR = forfait per la spedizione dei prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
+    const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
+    const weelkoShip = Number(Deno.env.get("SHIP_WEELKO_EUR") ?? "20");
+    let shipping = 0;
+    if (flatOverride > 0) {
+      shipping = flatOverride;
+    } else {
+      const grp = new Map<string, { kg: number; hasW: boolean }>();
+      for (const l of body.items) {
+        const p = catalog.get(String(l.sku))!; // già validato sopra
+        const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
+        const qty = Math.min(l.qty, p.s);
+        const g = grp.get(sup) ?? { kg: 0, hasW: false };
+        const w = Number(p.w);
+        if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
+        grp.set(sup, g);
+      }
+      for (const [sup, g] of grp) {
+        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait provvisorio
+        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
+      }
+      shipping = +shipping.toFixed(2);
+    }
+
+    if (shipping > 0) {
       lineItems.push({
         quantity: 1,
-        price_data: { currency: "eur", unit_amount: Math.round(shippingFlat * 100),
+        price_data: { currency: "eur", unit_amount: Math.round(shipping * 100),
           product_data: { name: "Spedizione" } },
       });
     }
 
-    const total = +(subtotal + shippingFlat).toFixed(2);
+    const total = +(subtotal + shipping).toFixed(2);
     const taxEur = +(total - total / 1.22).toFixed(2); // quota IVA 22% evidenziata
     const externalNumber = makeExternalNumber();
 
@@ -147,7 +184,7 @@ Deno.serve(async (req) => {
       ship_postcode: body.shipping?.postcode ?? null,
       ship_province: body.shipping?.province ?? null,
       ship_country: body.shipping?.country ?? "IT",
-      subtotal_eur: subtotal, shipping_eur: shippingFlat, tax_eur: taxEur, total_eur: total,
+      subtotal_eur: subtotal, shipping_eur: shipping, tax_eur: taxEur, total_eur: total,
     }).select("id").single();
     if (oerr) throw oerr;
 

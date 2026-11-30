@@ -25,8 +25,19 @@ export function env(k: string): string {
 // Catalogo autoritativo: SKU -> { nome, prezzo (IVA incl.), stock, ... }
 // Carica l'index pubblico del sito (fonte unica dei prezzi; MAI fidarsi del client).
 // sup = fornitore ("activeshop" | "weelko" | ...); se assente si assume "activeshop".
-export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; sup?: string; }
+// w   = peso in kg (presente sui prodotti ActiveShop; assente su Weelko) — usato per la spedizione.
+export interface CatalogItem { k: string; n: string; p: number; s: number; i: string; b: string; sup?: string; w?: number; }
 let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
+
+// Spedizione Italia (tariffe ActiveShop GLS/pallet): importo LORDO (netto × 1.22, IVA IT inclusa)
+// per il PESO TOTALE di una spedizione. 0-2kg 11€ | 2.01-10kg 16,50€ | 10.01-25kg 18€ |
+// >25kg pallet 110€ base (approssimato: il pallet viene riverificato dal fornitore).
+export function shipItalyByWeight(kg: number): number {
+  if (kg <= 2) return 13.42;
+  if (kg <= 10) return 20.13;
+  if (kg <= 25) return 21.96;
+  return 134.20;
+}
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
   if (_cache && Date.now() - _cache.at < 5 * 60_000) return _cache.map;

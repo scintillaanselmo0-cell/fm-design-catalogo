@@ -9,11 +9,15 @@
  *   SUPABASE_URL              (automatico in Edge)
  *   SUPABASE_SERVICE_ROLE_KEY (automatico in Edge)
  *   SHOP_URL                  (es. https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop)
- *   SHIPPING_FLAT_EUR         (opzionale, default 0 — spedizione forfettaria finché non colleghiamo ActiveShop)
+ *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassando il calcolo per peso)
+ *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
+ *
+ * Spedizione: di default calcolata PER FORNITORE (= per spedizione) con le tariffe Italia ActiveShop per peso
+ * (vedi shipItalyByWeight in _shared/util.ts). I prodotti Weelko (senza peso) usano SHIP_WEELKO_EUR.
  */
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10?target=deno";
-import { CORS, json, env, loadCatalog, makeExternalNumber } from "../_shared/util.ts";
+import { CORS, json, env, loadCatalog, makeExternalNumber, shipItalyByWeight } from "../_shared/util.ts";
 
 interface CartLine { sku: string; qty: number; }
 interface Body {
@@ -37,7 +41,6 @@ Deno.serve(async (req) => {
     const stripe = new Stripe(env("STRIPE_SECRET_KEY"), { apiVersion: "2024-12-18.acacia" });
     const supa = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
     const shopUrl = env("SHOP_URL");
-    const shippingFlat = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
 
     // Ricalcolo prezzi lato server + verifica stock
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
@@ -64,15 +67,41 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (shippingFlat > 0) {
+    // ---- Spedizione: calcolata PER SPEDIZIONE (= per fornitore), tariffe Italia per peso (lordo, IVA incl.) ----
+    // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
+    // SHIP_WEELKO_EUR = forfait per la spedizione dei prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
+    const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
+    const weelkoShip = Number(Deno.env.get("SHIP_WEELKO_EUR") ?? "20");
+    let shipping = 0;
+    if (flatOverride > 0) {
+      shipping = flatOverride;
+    } else {
+      const grp = new Map<string, { kg: number; hasW: boolean }>();
+      for (const l of body.items) {
+        const p = catalog.get(String(l.sku))!; // già validato sopra
+        const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
+        const qty = Math.min(l.qty, p.s);
+        const g = grp.get(sup) ?? { kg: 0, hasW: false };
+        const w = Number(p.w);
+        if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
+        grp.set(sup, g);
+      }
+      for (const [sup, g] of grp) {
+        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait provvisorio
+        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
+      }
+      shipping = +shipping.toFixed(2);
+    }
+
+    if (shipping > 0) {
       lineItems.push({
         quantity: 1,
-        price_data: { currency: "eur", unit_amount: Math.round(shippingFlat * 100),
+        price_data: { currency: "eur", unit_amount: Math.round(shipping * 100),
           product_data: { name: "Spedizione" } },
       });
     }
 
-    const total = +(subtotal + shippingFlat).toFixed(2);
+    const total = +(subtotal + shipping).toFixed(2);
     const taxEur = +(total - total / 1.22).toFixed(2); // quota IVA 22% evidenziata
     const externalNumber = makeExternalNumber();
 
@@ -95,7 +124,7 @@ Deno.serve(async (req) => {
       ship_postcode: body.shipping?.postcode ?? null,
       ship_province: body.shipping?.province ?? null,
       ship_country: body.shipping?.country ?? "IT",
-      subtotal_eur: subtotal, shipping_eur: shippingFlat, tax_eur: taxEur, total_eur: total,
+      subtotal_eur: subtotal, shipping_eur: shipping, tax_eur: taxEur, total_eur: total,
     }).select("id").single();
     if (oerr) throw oerr;
 

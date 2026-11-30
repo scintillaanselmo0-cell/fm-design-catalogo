@@ -33,8 +33,11 @@ supabase secrets set \
   STRIPE_SECRET_KEY=sk_test_xxx \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
   SHOP_URL=https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop \
-  SHIPPING_FLAT_EUR=0 \
   ADMIN_EMAIL=tua@email.it \
+  # Spedizione: di default calcolata PER FORNITORE col peso (tariffe Italia ActiveShop,
+  #   0-2kg 11€ / 2-10kg 16,50€ / 10-25kg 18€ / >25kg pallet 110€, LORDI IVA incl.).
+  # SHIP_WEELKO_EUR=20          # forfait spedizione prodotti senza peso (Weelko), finché non arrivano le tariffe reali
+  # SHIPPING_FLAT_EUR=0         # se >0, forza un forfait unico su TUTTO l'ordine (bypassa il calcolo per peso)
   RESEND_API_KEY=re_xxx            # opzionale (email). Senza, l'ordine si registra lo stesso.
   # SHOP_FROM="FM Design <ordini@tuodominio.it>"  # opzionale: mittente VERIFICATO su Resend
   #   per le email AI CLIENTI (es. avviso spedizioni multiple). Senza, le email ai clienti
