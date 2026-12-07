@@ -218,6 +218,9 @@ Deno.serve(async (req) => {
                 externalNumber: order.external_number,
                 notificationEmail: order.customer_email,
                 currency: "EUR",
+                // Metodo con cui FM paga ActiveShop (lo stesso degli ordini manuali).
+                // Default "banktransfer" (bonifico / in conto); override col secret ACTIVESHOP_PAY_METHOD.
+                supplierPaymentMethod: Deno.env.get("ACTIVESHOP_PAY_METHOD") || "banktransfer",
               });
               // "submitted_to_supplier" solo se TUTTO l'ordine e' ActiveShop; se misto resta "paid"
               // (il Weelko va ancora ordinato a mano).
