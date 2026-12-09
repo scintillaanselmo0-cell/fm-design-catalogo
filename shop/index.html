@@ -233,6 +233,10 @@ main{max-width:var(--maxw);margin:0 auto;
 .qok-link{display:flex;gap:8px;align-items:stretch}
 .qok-link input{flex:1;min-width:0;border:1px solid var(--line);background:var(--card);padding:10px;font-size:12px;color:var(--black)}
 .qok-link button{border:1px solid var(--black);background:var(--black);color:var(--bg);font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;padding:0 14px;cursor:pointer}
+.qok-img{display:block;width:100%;border:1px solid var(--line);margin:14px 0 12px;background:#f4f2ee}
+.qok-share{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:var(--gold);color:#111;border:none;padding:14px;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:filter .2s}
+.qok-share:hover{filter:brightness(1.06)}
+.qok-shot{font-size:12px;color:var(--muted);margin:10px 0 2px}
 .quote-banner{background:#f6ecd0;border-bottom:1px solid #e0c97a;padding:12px 18px;font-size:13px;color:#7a5f30;line-height:1.4}
 .quote-banner b{color:#111}
 </style>
@@ -481,6 +485,82 @@ function renderCart(){
   el("co").onclick=openCheckout;
 }
 
+// Disegna un'immagine (canvas) del preventivo, in stile FM Design, da condividere o salvare
+async function buildQuoteCanvas(quoteNum, dateStr, items, totals, link){
+  try{ await Promise.all([
+    document.fonts.load("400 34px 'Bebas Neue'"),
+    document.fonts.load("800 30px 'Barlow Condensed'"),
+    document.fonts.load("600 14px 'Barlow'")
+  ]); }catch(e){}
+  const S=2, W=680, padX=44;
+  const yHeader=118, listTop=yHeader+118, rowH=56;
+  const afterList=listTop+items.length*rowH;
+  const subY=afterList+40, shipY=subY+32, totBandTop=shipY+22, totBandH=58;
+  const footTop=totBandTop+totBandH+28, footH=108, H=footTop+footH+30;
+  const cv=document.createElement("canvas");
+  cv.width=W*S; cv.height=H*S;
+  const x=cv.getContext("2d"); x.scale(S,S);
+  const txt=(t,X,Y,font,color,align)=>{ x.font=font; x.fillStyle=color; x.textAlign=align||"left"; x.fillText(t,X,Y); x.textAlign="left"; };
+  const ls=(t,X,Y,sp,font,color,align)=>{ x.font=font; x.fillStyle=color; x.textAlign="left";
+    let tot=0; for(const c of t) tot+=x.measureText(c).width+sp; tot-=sp;
+    let cx = align==="right" ? X-tot : align==="center" ? X-tot/2 : X;
+    for(const c of t){ x.fillText(c,cx,Y); cx+=x.measureText(c).width+sp; } };
+  const trunc=(t,maxW,font)=>{ x.font=font; if(x.measureText(t).width<=maxW)return t; let s=t; while(s.length>1&&x.measureText(s+"…").width>maxW)s=s.slice(0,-1); return s+"…"; };
+  // sfondo
+  x.fillStyle="#f4f2ee"; x.fillRect(0,0,W,H);
+  // header scuro
+  x.fillStyle="#111"; x.fillRect(0,0,W,yHeader);
+  ls("FM DESIGN",padX,62,6,"800 30px 'Barlow Condensed',sans-serif","#c8a96e","left");
+  ls("ARREDAMENTO PER SALONI",padX,88,3,"700 12px 'Barlow Condensed',sans-serif","rgba(245,245,245,.55)","left");
+  const tagW=156,tagH=30; x.fillStyle="#c8a96e"; x.fillRect(W-padX-tagW,44,tagW,tagH);
+  ls("PREVENTIVO",W-padX-tagW/2,64,3,"800 14px 'Barlow Condensed',sans-serif","#111","center");
+  // numero + data
+  const mY=yHeader+34;
+  ls("N° PREVENTIVO",padX,mY,2,"700 12px 'Barlow Condensed',sans-serif","rgba(17,17,17,.55)","left");
+  txt(quoteNum,padX,mY+38,"400 34px 'Bebas Neue',sans-serif","#111","left");
+  ls("DATA",W-padX,mY,2,"700 12px 'Barlow Condensed',sans-serif","rgba(17,17,17,.55)","right");
+  txt(dateStr,W-padX,mY+36,"400 22px 'Bebas Neue',sans-serif","#111","right");
+  // divisore
+  x.fillStyle="rgba(17,17,17,.15)"; x.fillRect(padX,listTop-22,W-2*padX,1.5);
+  // articoli
+  let ry=listTop+10;
+  items.forEach((it,idx)=>{
+    const q=it.q+"×"; x.font="800 18px 'Barlow Condensed',sans-serif";
+    const qw=x.measureText(q).width+16;
+    x.fillStyle="#c8a96e"; x.fillRect(padX,ry-4,qw,27);
+    txt(q,padX+qw/2,ry+15,"800 18px 'Barlow Condensed',sans-serif","#111","center");
+    const nameX=padX+qw+16, priceStr=EUR(it.p*it.q);
+    x.font="400 22px 'Bebas Neue',sans-serif"; const pw=x.measureText(priceStr).width;
+    const nameMax=W-padX-pw-24-nameX;
+    txt(trunc(it.n,nameMax,"600 16px 'Barlow',sans-serif"),nameX,ry+11,"600 16px 'Barlow',sans-serif","#111","left");
+    if(it.b) txt(trunc(it.b.toUpperCase(),nameMax,"600 11px 'Barlow',sans-serif"),nameX,ry+30,"600 11px 'Barlow',sans-serif","rgba(17,17,17,.5)","left");
+    txt(priceStr,W-padX,ry+18,"400 22px 'Bebas Neue',sans-serif","#111","right");
+    ry+=rowH;
+    if(idx<items.length-1){ x.fillStyle="rgba(17,17,17,.08)"; x.fillRect(nameX,ry-20,W-padX-nameX,1); }
+  });
+  // totali
+  x.fillStyle="rgba(17,17,17,.15)"; x.fillRect(padX,afterList+8,W-2*padX,1.5);
+  txt("Subtotale",padX,subY,"500 15px 'Barlow',sans-serif","rgba(17,17,17,.7)","left");
+  txt(EUR(totals.subtotal),W-padX,subY,"400 20px 'Bebas Neue',sans-serif","#111","right");
+  txt("Spedizione",padX,shipY,"500 15px 'Barlow',sans-serif","rgba(17,17,17,.7)","left");
+  txt(totals.shipping>0?EUR(totals.shipping):"Gratuita",W-padX,shipY,"400 20px 'Bebas Neue',sans-serif","#111","right");
+  x.fillStyle="#111"; x.fillRect(padX,totBandTop,W-2*padX,totBandH);
+  ls("TOTALE · IVA INCLUSA",padX+18,totBandTop+35,2,"700 14px 'Barlow Condensed',sans-serif","rgba(245,245,245,.75)","left");
+  txt(EUR(totals.total),W-padX-18,totBandTop+39,"400 30px 'Bebas Neue',sans-serif","#c8a96e","right");
+  // footer con link
+  x.fillStyle="#e7e3dc"; x.fillRect(padX,footTop,W-2*padX,footH);
+  x.fillStyle="#c8a96e"; x.fillRect(padX,footTop,4,footH);
+  ls("COMPLETA L'ORDINE DA",padX+22,footTop+30,2,"700 12px 'Barlow Condensed',sans-serif","rgba(17,17,17,.55)","left");
+  x.font="500 14px 'Barlow',sans-serif"; x.fillStyle="#111"; x.textAlign="left";
+  let line="",yy=footTop+54; const maxW=W-2*padX-44;
+  for(const c of link){ if(x.measureText(line+c).width>maxW){ x.fillText(line,padX+22,yy); line=c; yy+=18; } else line+=c; }
+  x.fillText(line,padX+22,yy);
+  txt("Preventivo senza impegno · prezzi IVA inclusa",padX+22,footTop+footH-16,"400 12px 'Barlow',sans-serif","rgba(17,17,17,.5)","left");
+  const dataUrl=cv.toDataURL("image/png");
+  const blob=await new Promise(res=>{ try{ cv.toBlob(res,"image/png"); }catch(e){ res(null); } });
+  return {dataUrl, blob};
+}
+
 function openCheckout(){
   if(!cart.length)return;
   const tot=cart.reduce((s,x)=>s+x.p*x.q,0);
@@ -577,11 +657,32 @@ function openCheckout(){
           summary.innerHTML=`<div class="quote-ok">
             <div class="qok-badge">✓ Preventivo salvato</div>
             <div class="qok-num">${esc(d.quote_number)}</div>
-            <p class="qok-txt">${emailLine}Per completare l'ordine quando vuoi, usa questo link:</p>
-            <div class="qok-link"><input id="qok-input" readonly value="${esc(link)}"><button id="qok-copy" type="button">Copia</button></div>
+            <p class="qok-txt">${emailLine}Conserva il preventivo: condividilo o salvalo come immagine.</p>
+            <img class="qok-img" id="qok-img" alt="Preventivo ${esc(d.quote_number)}">
+            <button class="qok-share" id="qok-share" type="button" hidden>⤴ Condividi il preventivo</button>
+            <p class="qok-shot">Oppure effettua uno screenshot di questa schermata per salvarlo.</p>
+            <div class="qok-link"><input id="qok-input" readonly value="${esc(link)}"><button id="qok-copy" type="button">Copia link</button></div>
             <a class="addbig" href="${esc(link)}" style="text-decoration:none;text-align:center;display:block;margin-top:12px">Completa l'ordine ora</a>
           </div>`;
           const cb=ov.querySelector("#qok-copy"); cb.onclick=()=>{ const inp=ov.querySelector("#qok-input"); inp.select(); try{navigator.clipboard.writeText(inp.value);}catch{} cb.textContent="Copiato ✓"; };
+          // immagine del preventivo + condivisione
+          try{
+            const dateStr=new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"long",year:"numeric"});
+            const items=cart.map(it=>({n:it.n,b:it.b,q:it.q,p:it.p}));
+            const totals={subtotal:est.subtotal_eur,shipping:est.shipping_eur,total:est.total_eur};
+            const {dataUrl,blob}=await buildQuoteCanvas(d.quote_number,dateStr,items,totals,link);
+            const img=ov.querySelector("#qok-img"); if(img&&dataUrl)img.src=dataUrl;
+            const sh=ov.querySelector("#qok-share");
+            const file=blob?new File([blob],`preventivo-${d.quote_number}.png`,{type:"image/png"}):null;
+            const canFiles=file&&navigator.canShare&&navigator.canShare({files:[file]});
+            if(sh&&navigator.share){
+              sh.hidden=false;
+              sh.onclick=async()=>{ try{
+                if(canFiles) await navigator.share({files:[file],title:`Preventivo ${d.quote_number}`,text:`Preventivo FM Design ${d.quote_number} — completa l'ordine: ${link}`});
+                else await navigator.share({title:`Preventivo ${d.quote_number}`,text:`Preventivo FM Design ${d.quote_number}`,url:link});
+              }catch(e){} };
+            }
+          }catch(e){}
         }catch(ex){ sv.disabled=false; sv.innerHTML="Salva preventivo e ordina dopo"; alert(ex.message||"Errore. Riprova."); }
       };
       // STEP 2 — vai al pagamento (crea sessione Stripe e reindirizza)
