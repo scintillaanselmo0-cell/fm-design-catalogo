@@ -30,6 +30,8 @@ interface Body {
   wants_invoice?: boolean;
   fiscal?: { company?: string; vat?: string; tax_code?: string; sdi?: string; pec?: string };
   estimateOnly?: boolean; // true = calcola solo subtotale+spedizione+totale, NON crea ordine né sessione Stripe
+  saveQuote?: boolean;    // true = salva come PREVENTIVO (status "quote"), niente Stripe; ritorna numero + link
+  getQuote?: string;      // numero preventivo = recupera gli articoli salvati (per riprendere il carrello)
 }
 
 Deno.serve(async (req) => {
@@ -38,6 +40,21 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json() as Body;
+
+    // Modalità "recupera preventivo": ritorna gli articoli di un preventivo salvato (per riprendere il carrello).
+    if (body.getQuote) {
+      const supaQ = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+      const { data: q } = await supaQ.from("orders")
+        .select("id, external_number, created_at")
+        .eq("external_number", String(body.getQuote)).eq("status", "quote").maybeSingle();
+      if (!q) return json({ error: "Preventivo non trovato" }, 404);
+      const { data: its } = await supaQ.from("order_items").select("sku, qty").eq("order_id", q.id);
+      return json({
+        ok: true, quote_number: q.external_number, saved_at: q.created_at,
+        items: (its ?? []).map((i) => ({ sku: i.sku, qty: i.qty })),
+      });
+    }
+
     if (!body.items?.length) return json({ error: "Carrello vuoto" }, 400);
     if (!body.customer?.email) return json({ error: "Email mancante" }, 400);
 
@@ -115,12 +132,15 @@ Deno.serve(async (req) => {
     }
 
     const taxEur = +(total - total / 1.22).toFixed(2); // quota IVA 22% evidenziata
-    const externalNumber = makeExternalNumber();
+    // Preventivo = numero PREV-...; ordine = FMD-...
+    const externalNumber = body.saveQuote
+      ? `PREV-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase().slice(-6)}`
+      : makeExternalNumber();
 
-    // Crea ordine pending
+    // Crea l'ordine (o il preventivo)
     const { data: order, error: oerr } = await supa.from("orders").insert({
       external_number: externalNumber,
-      status: "pending_payment",
+      status: body.saveQuote ? "quote" : "pending_payment",
       customer_email: body.customer.email,
       customer_first: body.customer.first ?? null,
       customer_last: body.customer.last ?? null,
@@ -143,6 +163,50 @@ Deno.serve(async (req) => {
     const rows = orderItems.map((r) => ({ ...r, order_id: order.id }));
     const { error: ierr } = await supa.from("order_items").insert(rows);
     if (ierr) throw ierr;
+
+    // ===== Modalità "salva preventivo": niente Stripe. Email col link e ritorno del numero. =====
+    if (body.saveQuote) {
+      const resumeUrl = `${shopUrl}/?quote=${externalNumber}`;
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      const adminEmail = Deno.env.get("ADMIN_EMAIL");
+      const shopFrom = Deno.env.get("SHOP_FROM");
+      const eur = (n: number) => Number(n).toFixed(2).replace(".", ",") + " €";
+      const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const txt = orderItems.map((i: any) => `  ${i.qty}x ${i.name} — ${eur(i.line_total_eur)}`).join("\n");
+      const emailed = !!(resendKey && shopFrom && body.customer.email);
+      if (resendKey) {
+        if (shopFrom && body.customer.email) {
+          const hi = body.customer.first ? " " + esc(body.customer.first) : "";
+          const itemRows = orderItems.map((i: any) =>
+            `<tr><td style="padding:8px 0;border-bottom:1px solid #e6e3de;font:400 14px Arial,Helvetica,sans-serif;color:#111;"><strong>${esc(i.qty)}&#215;</strong> ${esc(i.name)}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e6e3de;font:700 14px Arial,Helvetica,sans-serif;color:#111;white-space:nowrap;">${eur(i.line_total_eur)}</td></tr>`).join("");
+          const html = `<div style="margin:0;padding:24px 0;background:#b0b0b0;font-family:Arial,Helvetica,sans-serif;"><table width="600" cellpadding="0" cellspacing="0" role="presentation" align="center" style="border-collapse:collapse;width:600px;max-width:100%;margin:0 auto;background:#f5f5f5;"><tr><td style="background:#111;padding:22px 24px;" align="center"><span style="font:800 22px Arial,Helvetica,sans-serif;letter-spacing:7px;color:#f5f5f5;">FM&#160;DESIGN</span><span style="font:700 10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#111;background:#c8a96e;padding:3px 7px;margin-left:6px;">SHOP</span></td></tr><tr><td style="padding:26px 24px 8px;"><div style="font:800 20px Arial,Helvetica,sans-serif;color:#111;">Il tuo preventivo${hi}</div><div style="font:700 13px Arial,Helvetica,sans-serif;color:#c8a96e;letter-spacing:1px;margin-top:4px;">${esc(externalNumber)}</div><p style="font:400 14px Arial,Helvetica,sans-serif;color:#444;line-height:1.6;margin:14px 0 0;">Ecco il riepilogo. Quando vuoi completare l'ordine, usa il pulsante qui sotto: ritrovi tutto pronto nel carrello.</p></td></tr><tr><td style="padding:10px 24px 4px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;">${itemRows}</table><table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;margin-top:10px;"><tr><td style="font:400 13px Arial,Helvetica,sans-serif;color:#777;padding:3px 0;">Subtotale</td><td align="right" style="font:400 13px Arial,Helvetica,sans-serif;color:#111;">${eur(subtotal)}</td></tr><tr><td style="font:400 13px Arial,Helvetica,sans-serif;color:#777;padding:3px 0;">Spedizione</td><td align="right" style="font:400 13px Arial,Helvetica,sans-serif;color:#111;">${shipping > 0 ? eur(shipping) : "Gratuita"}</td></tr><tr><td style="padding:8px 0 0;border-top:2px solid #111;font:800 15px Arial,Helvetica,sans-serif;color:#111;">Totale &middot; IVA incl.</td><td align="right" style="padding:8px 0 0;border-top:2px solid #111;font:800 18px Arial,Helvetica,sans-serif;color:#111;">${eur(total)}</td></tr></table></td></tr><tr><td style="padding:20px 24px;" align="center"><a href="${resumeUrl}" style="display:inline-block;background:#111;color:#c8a96e;text-decoration:none;font:700 13px Arial,Helvetica,sans-serif;letter-spacing:2px;text-transform:uppercase;padding:14px 28px;">Completa l'ordine</a><div style="font:400 11px Arial,Helvetica,sans-serif;color:#999;margin-top:10px;word-break:break-all;">oppure copia questo link:<br>${esc(resumeUrl)}</div></td></tr><tr><td style="background:#111;padding:14px 24px;" align="center"><span style="font:700 11px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#c8a96e;text-transform:uppercase;">FM Design</span></td></tr></table></div>`;
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: shopFrom, to: [body.customer.email],
+              subject: `Il tuo preventivo ${externalNumber} — FM Design`, html,
+              text: `Il tuo preventivo ${externalNumber}\n\n${txt}\n\nSubtotale: ${eur(subtotal)}\nSpedizione: ${shipping > 0 ? eur(shipping) : "Gratuita"}\nTotale: ${eur(total)} (IVA inclusa)\n\nCompleta l'ordine: ${resumeUrl}\n\nFM Design`,
+            }),
+          }).catch((e) => console.error("Email preventivo cliente fallita:", e));
+        }
+        if (adminEmail) {
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: "FM Design Shop <onboarding@resend.dev>", to: [adminEmail],
+              subject: `Nuovo preventivo salvato ${externalNumber} — ${total} EUR`,
+              text: `Un cliente ha salvato un preventivo (possibile lead).\n\nNumero: ${externalNumber}\nCliente: ${body.customer.email}\nTotale: ${eur(total)}\n\nPRODOTTI:\n${txt}\n\nLink: ${resumeUrl}`,
+            }),
+          }).catch((e) => console.error("Email preventivo admin fallita:", e));
+        }
+      }
+      return json({
+        ok: true, quote_number: externalNumber, resume_url: resumeUrl, emailed,
+        subtotal_eur: subtotal, shipping_eur: shipping, total_eur: total,
+      });
+    }
 
     // Sessione Stripe Checkout
     const session = await stripe.checkout.sessions.create({

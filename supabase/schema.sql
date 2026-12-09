@@ -17,6 +17,10 @@ do $$ begin
   );
 exception when duplicate_object then null; end $$;
 
+-- Stato "quote" = preventivo salvato dal cliente (da eseguire anche su DB già esistenti).
+-- NB: ALTER TYPE ... ADD VALUE va eseguito da solo (non dentro una transazione).
+alter type order_status add value if not exists 'quote';
+
 -- ------------------------------------------------------------
 -- ORDERS — un record per ordine
 -- ------------------------------------------------------------

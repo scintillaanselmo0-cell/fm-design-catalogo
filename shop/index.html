@@ -223,6 +223,18 @@ main{max-width:var(--maxw);margin:0 auto;
 .sum-ship-free{color:#2e7d4f;font-weight:700}
 .co-edit{display:block;width:100%;background:none;border:none;color:var(--muted);font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;padding:12px;cursor:pointer;font-family:inherit;margin-top:4px}
 .co-edit:hover{color:var(--black)}
+/* Salva preventivo */
+.co-save{display:block;width:100%;background:none;border:1.5px solid var(--black);color:var(--black);font-size:13px;letter-spacing:1px;text-transform:uppercase;font-weight:700;padding:14px;cursor:pointer;font-family:inherit;margin-top:10px}
+.co-save:hover{background:var(--black);color:var(--bg)}
+.quote-ok{text-align:center;padding:8px 0}
+.qok-badge{font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:2px;text-transform:uppercase;color:#2e7d4f;margin-bottom:6px}
+.qok-num{font-family:'Bebas Neue',sans-serif;font-size:30px;letter-spacing:1px;color:var(--black)}
+.qok-txt{font-size:13px;color:var(--muted);line-height:1.5;margin:10px 0 14px}
+.qok-link{display:flex;gap:8px;align-items:stretch}
+.qok-link input{flex:1;min-width:0;border:1px solid var(--line);background:var(--card);padding:10px;font-size:12px;color:var(--black)}
+.qok-link button{border:1px solid var(--black);background:var(--black);color:var(--bg);font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;padding:0 14px;cursor:pointer}
+.quote-banner{background:#f6ecd0;border-bottom:1px solid #e0c97a;padding:12px 18px;font-size:13px;color:#7a5f30;line-height:1.4}
+.quote-banner b{color:#111}
 </style>
 </head>
 <body>
@@ -285,8 +297,23 @@ const detailCache={};
 let cart = loadCart();
 
 fetch("shop-data/index.json").then(r=>r.json()).then(data=>{
-  INDEX = data; buildChips(); applyFilters(); renderCartCount();
+  INDEX = data; buildChips(); applyFilters(); renderCartCount(); maybeResumeQuote();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
+
+// Riprendi un preventivo salvato dal link ?quote=PREV-...
+async function maybeResumeQuote(){
+  const ref=new URLSearchParams(location.search).get("quote"); if(!ref) return;
+  try{
+    const r=await fetch(CHECKOUT_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify({getQuote:ref})});
+    const d=await r.json();
+    if(!r.ok||!d.ok||!(d.items&&d.items.length)) return;
+    cart=[];
+    for(const it of d.items){ const p=INDEX.find(x=>String(x.k)===String(it.sku)); if(p) cart.push({k:p.k,n:p.n,b:p.b,p:p.p,i:(p.i||(p.imgs&&p.imgs[0])||""),q:it.qty,s:p.s}); }
+    saveCart(); renderCartCount(); openCart();
+    const dr=document.querySelector(".drawer");
+    if(dr){ const bn=document.createElement("div"); bn.className="quote-banner"; bn.innerHTML=`Preventivo <b>${esc(ref)}</b> ripreso — completa l'ordine quando vuoi.`; dr.querySelector(".dhead").after(bn); }
+  }catch{}
+}
 
 function buildChips(){
   const counts={};
@@ -534,10 +561,29 @@ function openCheckout(){
         <div class="sum-row"><span>Spedizione</span>${shipHtml}</div>
         <div class="sum-row sum-tot"><span>Totale · IVA inclusa</span><span class="num">${EUR(est.total_eur)}</span></div>
         <button class="addbig" id="co-pay">Vai al pagamento · ${EUR(est.total_eur)}</button>
+        <button class="co-save" id="co-save" type="button">Salva preventivo e ordina dopo</button>
         <button class="co-edit" id="co-edit" type="button">← Modifica i dati</button>
         <div class="ship-note">Pagamento sicuro con Stripe.</div>`;
       form.hidden=true; summary.hidden=false;
       ov.querySelector("#co-edit").onclick=()=>{ summary.hidden=true; form.hidden=false; btn.disabled=false; btn.innerHTML="Calcola spedizione"; };
+      // Salva preventivo: niente pagamento, salva e fornisce il link per riprendere l'ordine dopo
+      ov.querySelector("#co-save").onclick=async()=>{
+        const sv=ov.querySelector("#co-save"); sv.disabled=true; sv.innerHTML=SPIN+"Salvataggio…";
+        try{
+          const d=await post({...payload,saveQuote:true});
+          if(!d.ok||!d.quote_number)throw new Error(d.error||"Errore nel salvataggio");
+          const link=d.resume_url||(location.origin+location.pathname+"?quote="+d.quote_number);
+          const emailLine=d.emailed?"Te l'abbiamo inviato via email. ":"";
+          summary.innerHTML=`<div class="quote-ok">
+            <div class="qok-badge">✓ Preventivo salvato</div>
+            <div class="qok-num">${esc(d.quote_number)}</div>
+            <p class="qok-txt">${emailLine}Per completare l'ordine quando vuoi, usa questo link:</p>
+            <div class="qok-link"><input id="qok-input" readonly value="${esc(link)}"><button id="qok-copy" type="button">Copia</button></div>
+            <a class="addbig" href="${esc(link)}" style="text-decoration:none;text-align:center;display:block;margin-top:12px">Completa l'ordine ora</a>
+          </div>`;
+          const cb=ov.querySelector("#qok-copy"); cb.onclick=()=>{ const inp=ov.querySelector("#qok-input"); inp.select(); try{navigator.clipboard.writeText(inp.value);}catch{} cb.textContent="Copiato ✓"; };
+        }catch(ex){ sv.disabled=false; sv.innerHTML="Salva preventivo e ordina dopo"; alert(ex.message||"Errore. Riprova."); }
+      };
       // STEP 2 — vai al pagamento (crea sessione Stripe e reindirizza)
       ov.querySelector("#co-pay").onclick=async()=>{
         const pay=ov.querySelector("#co-pay"); pay.disabled=true; pay.innerHTML=SPIN+"Reindirizzamento…";
