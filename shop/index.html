@@ -339,6 +339,7 @@ function applyFilters(){
   });
   if(sort==="asc") view.sort((a,b)=>a.p-b.p);
   else if(sort==="desc") view.sort((a,b)=>b.p-a.p);
+  else view = view.filter(p=>p.sup==="weelko").concat(view.filter(p=>p.sup!=="weelko")); // Rilevanza: Weelko in cima in ogni categoria
   el("count").innerHTML = `<b>${view.length.toLocaleString("it-IT")}</b> prodotti`;
   el("empty").hidden = view.length>0;
   shown=0; el("grid").innerHTML=""; renderMore();
