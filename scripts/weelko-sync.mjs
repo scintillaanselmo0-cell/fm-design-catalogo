@@ -51,8 +51,20 @@ console.log(`[weelko-sync] modalità=${MODE} env=${ENVIRONMENT}`);
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const low = (s) => (s || "").toString().toLowerCase();
 
+// ---- mappatura categoria ufficiale Weelko -> reparto shop (riempita dopo aver visto le categorie reali) ----
+const WEELKO_CAT_MAP = [
+  // [regex sulla categoria Weelko (display_name, minuscolo), nome reparto, slug]
+];
+function fromWeelkoCat(wcat) {
+  const s = low(wcat);
+  for (const [re, c, cs] of WEELKO_CAT_MAP) if (re.test(s)) return { c, cs };
+  return null;
+}
+
 // ---- classificazione nelle nuove sezioni (coerente con lo shop) ----
-function classify(name) {
+function classify(name, wcat) {
+  const byCat = wcat ? fromWeelkoCat(wcat) : null;
+  if (byCat) return byCat;
   const s = low(name);
   const R = (c, cs) => ({ c, cs });
   if (/tatuagg|pro ink/.test(s)) return R("Attrezzatura studio tatuaggi", "attrezzatura-studio-tatuaggi");
@@ -160,6 +172,7 @@ async function main() {
   const toFetch = refs.filter((ref) => {
     const c = cache[ref];
     if (!c) return true;
+    if (!("wcat" in c)) return true; // manca la categoria ufficiale Weelko: rifai il dettaglio
     const d = dealerByRef.get(ref);
     return c.dealer !== d;
   });
@@ -169,7 +182,8 @@ async function main() {
     try {
       const d = await productDetail(ref, token);
       if (!d) return;
-      const cls = classify(d.name);
+      const wcat = (d.categories || []).map((c) => c.display_name || c.name).join(" | ");
+      const cls = classify(d.name, wcat);
       cache[ref] = {
         id: d.id,
         name: d.name,
@@ -180,6 +194,7 @@ async function main() {
         weight: (d.dimensions && d.dimensions.weight) || 0,
         ean: d.barcode || "",
         desc: d.description_sale || d.short_description || d.description || "",
+        wcat,
         cat: cls.c,
         cs: cls.cs,
       };
@@ -193,7 +208,7 @@ async function main() {
   // 3) costruisci le schede Weelko (index + dettaglio)
   const idxEntries = [];
   const detailEntries = [];
-  const review = [["reference", "nome", "categoria", "costo_dealer", "pvp_retail", "prezzo_sito_IVA_incl", "base", "stock"]];
+  const review = [["reference", "nome", "categoria_shop", "categoria_weelko", "costo_dealer", "pvp_retail", "prezzo_sito_IVA_incl", "base", "stock"]];
   for (const ref of refs) {
     const c = cache[ref];
     if (!c) continue;
@@ -202,9 +217,15 @@ async function main() {
     const qty = Math.max(0, Math.floor(Number(stockByRef.get(ref) ?? 0)));
     idxEntries.push({ k: ref, n: c.name, b: c.brand, p: price, i: c.imgs[0] || "", s: qty, c: c.cat, cs: c.cs, sup: "weelko", w: c.weight });
     detailEntries.push({ k: ref, n: c.name, b: c.brand, p: price, s: qty, imgs: c.imgs, d: c.desc, cat: c.cat, w: c.weight, ean: c.ean });
-    review.push([ref, `"${(c.name || "").replace(/"/g, "'")}"`, c.cat, dealer, c.retail, price, basis, qty]);
+    review.push([ref, `"${(c.name || "").replace(/"/g, "'")}"`, c.cat, `"${(c.wcat || "").replace(/"/g, "'")}"`, dealer, c.retail, price, basis, qty]);
   }
   console.log(`[build] schede Weelko: ${idxEntries.length}`);
+
+  // log categorie ufficiali Weelko (per costruire la mappatura verso i reparti)
+  const wc = {};
+  for (const ref of refs) { const c = cache[ref]; if (!c) continue; const k = c.wcat || "(vuota)"; wc[k] = (wc[k] || 0) + 1; }
+  console.log("[weelko-cat] categorie ufficiali Weelko (conteggio):");
+  for (const [k, v] of Object.entries(wc).sort((a, b) => b[1] - a[1])) console.log(`  ${v}\t${k}`);
 
   // file di revisione sempre scritto
   fs.writeFileSync(REVIEW_FILE, review.map((r) => r.join(",")).join("\n"));
