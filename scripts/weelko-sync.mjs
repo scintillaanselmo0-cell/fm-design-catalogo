@@ -168,9 +168,9 @@ function writeJSON(p, obj) { fs.mkdirSync(path.dirname(p), { recursive: true });
 
 function priceFrom(retail, dealer) {
   const disc = 1 - WEELKO_DISCOUNT;
-  if (retail && retail > 0) return { price: round2(retail * IVA * disc), basis: "retail+IVA -15%" };
-  if (dealer && dealer > 0) return { price: round2(dealer * FALLBACK_DEALER * disc), basis: "dealer*1.9 -15% (no retail)" };
-  return { price: 0, basis: "n/d" };
+  if (retail && retail > 0) { const full = round2(retail * IVA); return { price: round2(full * disc), full, basis: "retail+IVA -15%" }; }
+  if (dealer && dealer > 0) { const full = round2(dealer * FALLBACK_DEALER); return { price: round2(full * disc), full, basis: "dealer*1.9 -15% (no retail)" }; }
+  return { price: 0, full: 0, basis: "n/d" };
 }
 
 async function main() {
@@ -243,10 +243,10 @@ async function main() {
     const cat = ov.cat || c.cat;
     const cs = ov.cs || c.cs;
     const dealer = dealerByRef.get(ref) ?? c.dealer ?? 0;
-    const { price, basis } = priceFrom(c.retail, dealer);
+    const { price, full, basis } = priceFrom(c.retail, dealer);
     const qty = Math.max(0, Math.floor(Number(stockByRef.get(ref) ?? 0)));
-    idxEntries.push({ k: ref, n: name, b: c.brand, p: price, i: c.imgs[0] || "", s: qty, c: cat, cs, sup: "weelko", w: c.weight });
-    detailEntries.push({ k: ref, n: name, b: c.brand, p: price, s: qty, imgs: c.imgs, d: desc, cat, w: c.weight, ean: c.ean });
+    idxEntries.push({ k: ref, n: name, b: c.brand, p: price, pf: full, i: c.imgs[0] || "", s: qty, c: cat, cs, sup: "weelko", w: c.weight });
+    detailEntries.push({ k: ref, n: name, b: c.brand, p: price, pf: full, s: qty, imgs: c.imgs, d: desc, cat, w: c.weight, ean: c.ean });
     review.push([ref, `"${(name || "").replace(/"/g, "'")}"`, cat, `"${(c.wcat || "").replace(/"/g, "'")}"`, dealer, c.retail, price, basis, qty]);
   }
   console.log(`[build] schede Weelko: ${idxEntries.length}`);
