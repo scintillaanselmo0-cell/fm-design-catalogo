@@ -36,6 +36,7 @@ const LIVE_FLAG = `${DATA}/.weelko-live`;
 
 const IVA = 1.22;              // retail -> prezzo lordo
 const FALLBACK_DEALER = 1.9;   // se manca retail: costo * 1.9 (lordo)
+const WEELKO_DISCOUNT = 0.15;  // sconto applicato a tutti i prezzi Weelko (-15%)
 const DETAIL_CONCURRENCY = 6;
 
 const EMAIL = process.env.WEELKO_EMAIL;
@@ -166,8 +167,9 @@ function loadJSON(p, fallback) { try { return JSON.parse(fs.readFileSync(p, "utf
 function writeJSON(p, obj) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(obj)); }
 
 function priceFrom(retail, dealer) {
-  if (retail && retail > 0) return { price: round2(retail * IVA), basis: "retail+IVA" };
-  if (dealer && dealer > 0) return { price: round2(dealer * FALLBACK_DEALER), basis: "dealer*1.9 (no retail)" };
+  const disc = 1 - WEELKO_DISCOUNT;
+  if (retail && retail > 0) return { price: round2(retail * IVA * disc), basis: "retail+IVA -15%" };
+  if (dealer && dealer > 0) return { price: round2(dealer * FALLBACK_DEALER * disc), basis: "dealer*1.9 -15% (no retail)" };
   return { price: 0, basis: "n/d" };
 }
 
