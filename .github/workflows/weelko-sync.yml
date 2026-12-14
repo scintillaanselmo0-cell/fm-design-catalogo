@@ -1,0 +1,68 @@
+name: Weelko sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Modalità: review (solo file di revisione) o apply (aggiorna il catalogo)"
+        type: choice
+        default: review
+        options: [review, apply]
+  schedule:
+    - cron: "17 */3 * * *"   # ogni 3 ore (apply, ma solo se esiste il flag shop/shop-data/.weelko-live)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weelko-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Ripristina la cache del dettaglio Weelko (contiene i costi: NON entra nel repo)
+      - name: Restore cache
+        uses: actions/cache@v4
+        with:
+          path: .weelko
+          key: weelko-cache
+
+      - name: Sync Weelko
+        env:
+          WEELKO_EMAIL: ${{ secrets.WEELKO_EMAIL }}
+          WEELKO_PASSWORD: ${{ secrets.WEELKO_PASSWORD }}
+          # dispatch manuale usa l'input scelto; lo schedulato prova "apply" (gate dal flag .weelko-live)
+          SYNC_MODE: ${{ github.event.inputs.mode || 'apply' }}
+        run: node scripts/weelko-sync.mjs
+
+      # File di revisione con i COSTI: scaricabile solo dalla pagina del workflow (non nel repo)
+      - name: Upload review (costi) come artifact privato
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weelko-review
+          path: .weelko/review.csv
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Nel repo pubblico vanno SOLO i file del catalogo (prezzi di vendita), mai .weelko/
+      - name: Commit catalogo
+        run: |
+          git config user.name "weelko-sync[bot]"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A shop/shop-data
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica al catalogo."
+          else
+            git commit -m "weelko sync (${SYNC_MODE:-apply})"
+            git push
+          fi
+        env:
+          SYNC_MODE: ${{ github.event.inputs.mode || 'apply' }}
