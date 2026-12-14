@@ -27,6 +27,10 @@ const CAT = `${DATA}/cat`;
 // (cartella .weelko/ ignorata da git). Nel repo finiscono solo i prezzi di VENDITA.
 const CACHE_FILE = `.weelko/cache.json`;
 const REVIEW_FILE = `.weelko/review.csv`;
+// Override manuali per-prodotto (nel repo, niente costi): chiave=reference, campi opzionali
+//   nameSuffix (aggiunto al nome), note (aggiunta in fondo alla descrizione),
+//   cat+cs (forza il reparto), hide (true per nascondere il prodotto).
+const OVERRIDES_FILE = `${DATA}/weelko-overrides.json`;
 // Flag marcatore (vuoto, nessun costo): sta nel repo e abilita la modalità apply live.
 const LIVE_FLAG = `${DATA}/.weelko-live`;
 
@@ -221,18 +225,27 @@ async function main() {
   writeJSON(CACHE_FILE, cache);
 
   // 3) costruisci le schede Weelko (index + dettaglio)
+  const overrides = loadJSON(OVERRIDES_FILE, {});
   const idxEntries = [];
   const detailEntries = [];
   const review = [["reference", "nome", "categoria_shop", "categoria_weelko", "costo_dealer", "pvp_retail", "prezzo_sito_IVA_incl", "base", "stock"]];
   for (const ref of refs) {
     const c = cache[ref];
     if (!c) continue;
+    const ov = overrides[ref] || {};
+    if (ov.hide) continue; // prodotto nascosto dal catalogo
+    let name = ov.name || c.name;
+    if (ov.nameSuffix) name = `${name} ${ov.nameSuffix}`;
+    let desc = c.desc || "";
+    if (ov.note) desc += `<p><strong>Nota FM:</strong> ${ov.note}</p>`;
+    const cat = ov.cat || c.cat;
+    const cs = ov.cs || c.cs;
     const dealer = dealerByRef.get(ref) ?? c.dealer ?? 0;
     const { price, basis } = priceFrom(c.retail, dealer);
     const qty = Math.max(0, Math.floor(Number(stockByRef.get(ref) ?? 0)));
-    idxEntries.push({ k: ref, n: c.name, b: c.brand, p: price, i: c.imgs[0] || "", s: qty, c: c.cat, cs: c.cs, sup: "weelko", w: c.weight });
-    detailEntries.push({ k: ref, n: c.name, b: c.brand, p: price, s: qty, imgs: c.imgs, d: c.desc, cat: c.cat, w: c.weight, ean: c.ean });
-    review.push([ref, `"${(c.name || "").replace(/"/g, "'")}"`, c.cat, `"${(c.wcat || "").replace(/"/g, "'")}"`, dealer, c.retail, price, basis, qty]);
+    idxEntries.push({ k: ref, n: name, b: c.brand, p: price, i: c.imgs[0] || "", s: qty, c: cat, cs, sup: "weelko", w: c.weight });
+    detailEntries.push({ k: ref, n: name, b: c.brand, p: price, s: qty, imgs: c.imgs, d: desc, cat, w: c.weight, ean: c.ean });
+    review.push([ref, `"${(name || "").replace(/"/g, "'")}"`, cat, `"${(c.wcat || "").replace(/"/g, "'")}"`, dealer, c.retail, price, basis, qty]);
   }
   console.log(`[build] schede Weelko: ${idxEntries.length}`);
 
