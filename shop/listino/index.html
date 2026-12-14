@@ -6,7 +6,7 @@
 <title>FM Design — Listino</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600&family=Barlow+Condensed:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600&family=Barlow+Condensed:wght@700;800&family=Playfair+Display:wght@600;700&display=swap">
 <style>
 /* Design system identico al sito FM Design — grigio industriale, nero, oro. Spigoli vivi, Bebas/Barlow. */
 :root{
@@ -239,6 +239,41 @@ main{max-width:var(--maxw);margin:0 auto;
 .qok-shot{font-size:12px;color:var(--muted);margin:10px 0 2px}
 .quote-banner{background:#f6ecd0;border-bottom:1px solid #e0c97a;padding:12px 18px;font-size:13px;color:#2f6a55;line-height:1.4}
 .quote-banner b{color:#111}
+
+/* ====== TEMA SCURO — LISTINO (distinzione netta dallo shop chiaro) ====== */
+:root{ color-scheme:dark; --bg:#15171a; --gold:#4fb98f; --muted:rgba(255,255,255,.55);
+  --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.22); --img-bg:#24272b; --card:#1e2125; }
+.hero-bg-text{ color:rgba(255,255,255,.04); }
+body{ background:#15171a; color:#e9e7e2; }
+body::before{ background:#15171a!important; }
+::-webkit-scrollbar-track{ background:#15171a; }
+::-webkit-scrollbar-thumb{ background:#3a3f45; }
+header{ background:rgba(21,23,26,.9)!important; }
+.brand .logo{ font-family:'Playfair Display',serif; text-transform:none; letter-spacing:1px; font-weight:700; font-size:23px; }
+.search{ background:rgba(255,255,255,.06); border-color:var(--line2); }
+.search input{ color:#e9e7e2; }
+.hbtn{ background:rgba(255,255,255,.08); color:#e9e7e2; }
+.hbtn:hover{ background:rgba(255,255,255,.16); }
+.vetrina{ color:#e9e7e2; }
+.chip{ border-color:var(--line2); color:#cdcac4; }
+.chip.on{ background:var(--gold); color:#0f1113; border-color:var(--gold); }
+.sel{ border-color:var(--line2); color:#e9e7e2; }
+.card{ background:var(--card); }
+.card:hover{ box-shadow:0 22px 50px rgba(0,0,0,.6); }
+.ph .noimg{ color:#5a5f66; }
+.cbody{ border-top-color:var(--gold); }
+.cbrand{ color:#5fcfa3!important; }
+.badge{ background:var(--gold); color:#0f1113; }
+.ov-card{ background:#1a1c1f; }
+.gal,.gal-main,.thumb{ background:#0f1113; }
+.desc{ border-top-color:var(--gold); }
+.qty{ border-color:var(--line2); }
+.drawer{ background:#1a1c1f; }
+.dhead{ border-bottom-color:var(--gold); }
+.hero-bg-text{ color:rgba(255,255,255,.05); }
+.hero h1{ font-family:'Playfair Display',serif; letter-spacing:1px; }
+.hero-line{ background:var(--gold); }
+.stock.ok{ color:#4fb98f; } .stock.ok .dot{ background:#4fb98f; }
 </style>
 </head>
 <body>
