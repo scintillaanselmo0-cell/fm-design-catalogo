@@ -53,7 +53,22 @@ const low = (s) => (s || "").toString().toLowerCase();
 
 // ---- mappatura categoria ufficiale Weelko -> reparto shop (riempita dopo aver visto le categorie reali) ----
 const WEELKO_CAT_MAP = [
-  // [regex sulla categoria Weelko (display_name, minuscolo), nome reparto, slug]
+  // [regex sulla categoria Weelko (display_name, minuscolo), nome reparto, slug] — prima corrispondenza vince
+  [/spare part|spare parts|ricambi/, "Ricambi e accessori", "ricambi-e-accessori"],
+  [/myjnie|wash/, "Poltrone lavaggio", "poltrone-lavaggio"],
+  [/barber chair/, "Poltrone barber", "poltrone-barber"],
+  [/styling chair/, "Poltrone da parrucchiere", "poltrone-parrucchiere"],
+  [/razor|clipper/, "Styling e ferri", "styling-e-ferri"],
+  [/straightener/, "Styling e ferri", "styling-e-ferri"],
+  [/dryer/, "Caschi e asciugatura", "caschi-e-asciugatura"],
+  [/trolley/, "Carrelli e sgabelli", "carrelli-e-sgabelli"],
+  [/stool/, "Carrelli e sgabelli", "carrelli-e-sgabelli"],
+  [/bed/, "SPA e lettini", "spa-e-lettini"],
+  [/waiting|desk/, "Mobili e reception", "mobili-e-reception"],
+  [/styling unit/, "Mobili e reception", "mobili-e-reception"],
+  [/mirror/, "Mobili e reception", "mobili-e-reception"],
+  [/medical|pressotherapy|cryotherapy|red light|ultrasound|hyperbaric/, "Apparecchi estetici", "apparecchi-estetici"],
+  [/accessor/, "Accessori", "accessori"],
 ];
 function fromWeelkoCat(wcat) {
   const s = low(wcat);
