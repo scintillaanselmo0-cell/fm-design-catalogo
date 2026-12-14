@@ -322,7 +322,12 @@ async function maybeResumeQuote(){
 function buildChips(){
   const counts={};
   INDEX.forEach(p=>counts[p.c]=(counts[p.c]||0)+1);
-  const cats = Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
+  const PRIO=["Poltrone da parrucchiere","Poltrone barber","Poltrone lavaggio","Poltrone estetiche","SPA e lettini","Caschi e asciugatura","Styling e ferri","Carrelli e sgabelli","Mobili e reception","Accessori"];
+  const cats = Object.keys(counts).sort((a,b)=>{
+    const ia=PRIO.indexOf(a), ib=PRIO.indexOf(b);
+    if(ia!==-1||ib!==-1){ if(ia===-1)return 1; if(ib===-1)return -1; return ia-ib; }
+    return counts[b]-counts[a];
+  });
   const chips = el("chips");
   const mk=(label,val,c)=>`<button class="chip${val===cat?' on':''}" data-cat="${esc(val)}">${esc(label)}${c?`<span class="c">${c}</span>`:''}</button>`;
   chips.innerHTML = mk("Tutte","",INDEX.length) + cats.map(c=>mk(c,c,counts[c])).join("");
