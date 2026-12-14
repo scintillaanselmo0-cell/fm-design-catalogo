@@ -10,15 +10,15 @@
 <style>
 /* Design system identico al sito FM Design — grigio industriale, nero, oro. Spigoli vivi, Bebas/Barlow. */
 :root{
-  --bg:#b8b8b8; --black:#111111; --white:#f5f5f5; --gold:#c8a96e; --card:#c4c4c4;
+  --bg:#c6c9c4; --black:#111111; --white:#f5f5f5; --gold:#3f8a70; --card:#cccfc9;
   --line:rgba(17,17,17,.15); --line2:rgba(17,17,17,.3);
-  --muted:rgba(17,17,17,.55); --img-bg:#bbbbbb;
+  --muted:rgba(17,17,17,.55); --img-bg:#c2c5c0;
   --maxw:1340px;
   color-scheme:light;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--black);-webkit-font-smoothing:antialiased;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:rgba(184,184,184,.92);z-index:60}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:rgba(198,201,196,.92);z-index:60}
 ::-webkit-scrollbar{width:4px;height:4px}
 ::-webkit-scrollbar-track{background:var(--bg)}
 ::-webkit-scrollbar-thumb{background:var(--black)}
@@ -30,12 +30,12 @@ img{display:block}
 .bebas{font-family:'Bebas Neue',sans-serif}
 
 /* ---- Header ---- */
-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:rgba(184,184,184,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:rgba(198,201,196,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .bar{max-width:var(--maxw);margin:0 auto;display:flex;align-items:center;gap:18px;
   padding-block:13px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .brand{display:flex;align-items:center;gap:10px;flex-shrink:0;text-decoration:none}
 .brand .logo{font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:800;letter-spacing:5px;text-transform:uppercase}
-.brand .tag{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:var(--black);background:var(--gold);padding:3px 8px}
+.brand .tag{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:var(--white);background:var(--gold);padding:3px 8px}
 .search{flex:1;min-width:0;display:flex;align-items:center;gap:9px;background:rgba(245,245,245,.5);border:1px solid var(--line2);padding:9px 15px}
 .search input{flex:1;min-width:0;background:none;border:none;color:var(--black);outline:none;font-size:14px;font-family:inherit}
 .search input::placeholder{color:var(--muted)}
@@ -76,7 +76,7 @@ main{max-width:var(--maxw);margin:0 auto;
 .badge{position:absolute;top:0;left:0;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:5px 10px;background:var(--black);color:var(--white)}
 .badge.off{background:#8a2f22}
 .cbody{padding:16px 18px 18px;display:flex;flex-direction:column;gap:5px;flex:1;border-top:2px solid var(--black)}
-.cbrand{font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;color:#7a5f30;min-height:14px}
+.cbrand{font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;color:#2f6a55;min-height:14px}
 .cname{font-size:13px;line-height:1.35;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;min-height:36px}
 .crow{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding-top:8px}
 .price{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:1px;line-height:.9}
@@ -150,7 +150,7 @@ main{max-width:var(--maxw);margin:0 auto;
 
 /* ---- Checkout stub ---- */
 .co-note{background:rgba(245,245,245,.5);border:1.5px solid var(--line2);padding:14px 16px;font-size:12.5px;line-height:1.65}
-.co-note b{color:#7a5f30}
+.co-note b{color:#2f6a55}
 
 .co-form{display:flex;flex-direction:column;gap:14px}
 .co-row{display:flex;gap:12px;flex-wrap:wrap}
@@ -237,7 +237,7 @@ main{max-width:var(--maxw);margin:0 auto;
 .qok-share{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:var(--gold);color:#111;border:none;padding:14px;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:filter .2s}
 .qok-share:hover{filter:brightness(1.06)}
 .qok-shot{font-size:12px;color:var(--muted);margin:10px 0 2px}
-.quote-banner{background:#f6ecd0;border-bottom:1px solid #e0c97a;padding:12px 18px;font-size:13px;color:#7a5f30;line-height:1.4}
+.quote-banner{background:#f6ecd0;border-bottom:1px solid #e0c97a;padding:12px 18px;font-size:13px;color:#2f6a55;line-height:1.4}
 .quote-banner b{color:#111}
 </style>
 </head>
@@ -248,7 +248,7 @@ main{max-width:var(--maxw);margin:0 auto;
   <div class="hero-bg-text">DESIGN</div>
   <img src="../Images 2/foto2.png" class="hero-logo" alt="FM Design">
   <h1>FM<br>DESIGN</h1>
-  <p class="hero-sub">FORNITURE PROFESSIONALI PER PARRUCCHIERI</p>
+  <p class="hero-sub">LISTINO · PREZZI AL PUBBLICO</p>
   <div class="hero-line"></div>
   <button class="hero-scroll" type="button" onclick="document.querySelector('header').scrollIntoView({behavior:'smooth'})">↓ Esplora il catalogo</button>
 </section>
@@ -524,9 +524,9 @@ async function buildQuoteCanvas(quoteNum, dateStr, items, totals, link){
   x.fillStyle="#f4f2ee"; x.fillRect(0,0,W,H);
   // header scuro
   x.fillStyle="#111"; x.fillRect(0,0,W,yHeader);
-  ls("FM DESIGN",padX,62,6,"800 30px 'Barlow Condensed',sans-serif","#c8a96e","left");
+  ls("FM DESIGN",padX,62,6,"800 30px 'Barlow Condensed',sans-serif","#3f8a70","left");
   ls("ARREDAMENTO PER SALONI",padX,88,3,"700 12px 'Barlow Condensed',sans-serif","rgba(245,245,245,.55)","left");
-  const tagW=156,tagH=30; x.fillStyle="#c8a96e"; x.fillRect(W-padX-tagW,44,tagW,tagH);
+  const tagW=156,tagH=30; x.fillStyle="#3f8a70"; x.fillRect(W-padX-tagW,44,tagW,tagH);
   ls("PREVENTIVO",W-padX-tagW/2,64,3,"800 14px 'Barlow Condensed',sans-serif","#111","center");
   // numero + data
   const mY=yHeader+34;
@@ -541,7 +541,7 @@ async function buildQuoteCanvas(quoteNum, dateStr, items, totals, link){
   items.forEach((it,idx)=>{
     const q=it.q+"×"; x.font="800 18px 'Barlow Condensed',sans-serif";
     const qw=x.measureText(q).width+16;
-    x.fillStyle="#c8a96e"; x.fillRect(padX,ry-4,qw,27);
+    x.fillStyle="#3f8a70"; x.fillRect(padX,ry-4,qw,27);
     txt(q,padX+qw/2,ry+15,"800 18px 'Barlow Condensed',sans-serif","#111","center");
     const nameX=padX+qw+16, priceStr=EUR(it.p*it.q);
     x.font="400 22px 'Bebas Neue',sans-serif"; const pw=x.measureText(priceStr).width;
@@ -560,10 +560,10 @@ async function buildQuoteCanvas(quoteNum, dateStr, items, totals, link){
   txt(totals.shipping>0?EUR(totals.shipping):"Gratuita",W-padX,shipY,"400 20px 'Bebas Neue',sans-serif","#111","right");
   x.fillStyle="#111"; x.fillRect(padX,totBandTop,W-2*padX,totBandH);
   ls("TOTALE · IVA INCLUSA",padX+18,totBandTop+35,2,"700 14px 'Barlow Condensed',sans-serif","rgba(245,245,245,.75)","left");
-  txt(EUR(totals.total),W-padX-18,totBandTop+39,"400 30px 'Bebas Neue',sans-serif","#c8a96e","right");
+  txt(EUR(totals.total),W-padX-18,totBandTop+39,"400 30px 'Bebas Neue',sans-serif","#3f8a70","right");
   // footer con link
   x.fillStyle="#e7e3dc"; x.fillRect(padX,footTop,W-2*padX,footH);
-  x.fillStyle="#c8a96e"; x.fillRect(padX,footTop,4,footH);
+  x.fillStyle="#3f8a70"; x.fillRect(padX,footTop,4,footH);
   ls("COMPLETA L'ORDINE DA",padX+22,footTop+30,2,"700 12px 'Barlow Condensed',sans-serif","rgba(17,17,17,.55)","left");
   x.font="500 14px 'Barlow',sans-serif"; x.fillStyle="#111"; x.textAlign="left";
   let line="",yy=footTop+54; const maxW=W-2*padX-44;
