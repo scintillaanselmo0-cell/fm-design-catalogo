@@ -211,7 +211,8 @@ async function main() {
       if (!imgs.length) {
         for (const v of (d.other_variants || [])) { if (v.images && v.images.length) { imgs = [v.images[0]]; break; } }
       }
-      if (!imgs.length && d.id) imgs = [`https://b2b.weelko.com/web/image/${d.id}`];
+      // nessun web/image: Odoo restituisce un segnaposto generico. Meglio nessuna immagine
+      // -> la card mostra il placeholder pulito "FM DESIGN".
       cache[ref] = {
         id: d.id,
         name: d.name,
