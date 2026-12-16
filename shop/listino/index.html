@@ -335,8 +335,15 @@ let cat="", query="", onlyStock=false, sort="rel";
 const detailCache={};
 let cart = loadCart();
 
-fetch("../shop-data/index.json").then(r=>r.json()).then(data=>{
-  data.forEach(p=>{ p.p = (p.sup==='weelko') ? (p.pf!=null?p.pf:p.p) : Math.round(p.p*110)/100; }); INDEX = data; buildChips(); applyFilters(); renderCartCount();
+Promise.all([
+  fetch("../shop-data/index.json").then(r=>r.json()),
+  fetch("../shop-data/listino-overrides.json").then(r=>r.json()).catch(()=>({}))
+]).then(([data,ov])=>{
+  data.forEach(p=>{
+    p.p = (p.sup==='weelko') ? (p.pf!=null?p.pf:p.p) : Math.round(p.p*110)/100;  // prezzo listino di default
+    if(ov[p.k]!=null) p.p = ov[p.k];                                             // prezzo listino impostato a mano
+  });
+  INDEX = data; buildChips(); applyFilters(); renderCartCount();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
 
 // Riprendi un preventivo salvato dal link ?quote=PREV-...
