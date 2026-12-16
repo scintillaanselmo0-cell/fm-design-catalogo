@@ -341,7 +341,8 @@ Promise.all([
 ]).then(([data,ov])=>{
   data.forEach(p=>{
     p.p = (p.sup==='weelko') ? (p.pf!=null?p.pf:p.p) : Math.round(p.p*110)/100;  // prezzo listino di default
-    if(ov[p.k]!=null) p.p = ov[p.k];                                             // prezzo listino impostato a mano
+    const o=ov[p.k];                                                            // prezzo/nota listino impostati a mano
+    if(o!=null){ if(typeof o==='object'){ if(o.p!=null)p.p=o.p; if(o.suffix)p.n=p.n+' '+o.suffix; } else p.p=o; }
   });
   INDEX = data; buildChips(); applyFilters(); renderCartCount();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
@@ -437,7 +438,7 @@ async function openProduct(idx){
     }catch{ detailCache[slug]={}; }
   }
   const full = detailCache[slug][idx.k] || {k:idx.k,n:idx.n,b:idx.b,p:idx.p,s:idx.s,imgs:idx.i?[idx.i]:[],d:""};
-  full.p = idx.p; renderProduct(full);
+  full.p = idx.p; full.n = idx.n; renderProduct(full);
 }
 
 function renderProduct(p){
