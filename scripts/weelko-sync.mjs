@@ -194,6 +194,7 @@ async function main() {
     const c = cache[ref];
     if (!c) return true;
     if (!("wcat" in c)) return true; // manca la categoria ufficiale Weelko: rifai il dettaglio
+    if (!c.imgs || !c.imgs.length) return true; // senza immagine: riprova (fallback variante/sito)
     const d = dealerByRef.get(ref);
     return c.dealer !== d;
   });
@@ -205,11 +206,17 @@ async function main() {
       if (!d) return;
       const wcat = (d.categories || []).map((c) => c.display_name || c.name).join(" | ");
       const cls = classify(d.name, wcat);
+      // immagini: variante -> fallback a una variante sorella -> fallback all'immagine prodotto dal sito
+      let imgs = [d.primary_image, ...(d.images || [])].filter(Boolean);
+      if (!imgs.length) {
+        for (const v of (d.other_variants || [])) { if (v.images && v.images.length) { imgs = [v.images[0]]; break; } }
+      }
+      if (!imgs.length && d.id) imgs = [`https://b2b.weelko.com/web/image/${d.id}`];
       cache[ref] = {
         id: d.id,
         name: d.name,
         brand: d.brand || "Weelko",
-        imgs: [d.primary_image, ...(d.images || [])].filter(Boolean),
+        imgs,
         retail: d.price_retail || 0,
         dealer: dealerByRef.get(ref) ?? (d.price_dealer || 0),
         weight: (d.dimensions && d.dimensions.weight) || 0,
