@@ -12,6 +12,12 @@
  *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassando il calcolo per peso)
  *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
  *
+ * Commissione piattaforma (Stripe Connect — opzionale, spenta finché non si imposta il connected account):
+ *   STRIPE_CONNECTED_ACCOUNT  (acct_... di FM — se impostato attiva i direct charges + la commissione)
+ *   PLATFORM_FEE_BPS          (opzionale, default 300 = 3,00% — punti base della commissione)
+ *   FEE_BASE                  (opzionale, default "total" — base di calcolo: total | goods | net)
+ *   NB: con Connect attivo, STRIPE_SECRET_KEY dev'essere la chiave della PIATTAFORMA, non di FM.
+ *
  * Spedizione (per fornitore = per spedizione): calcolo LOCALE per peso (shipItalyByWeight in _shared/util.ts).
  *   Funzione pura, senza stato condiviso → sicura in concorrenza e sempre uguale all'addebito Stripe.
  *   Il calcolo LIVE di ActiveShop si usa SOLO per l'ordine reale (webhook, uno alla volta), non al checkout.
@@ -208,16 +214,54 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ===== Commissione piattaforma — Stripe Connect (direct charges) =====
+    // Si ATTIVA da sola solo quando FM è onboardato e STRIPE_CONNECTED_ACCOUNT è impostato.
+    // Finché non c'è, il checkout resta IDENTICO a oggi (account singolo) → negozio sempre operativo.
+    //   STRIPE_SECRET_KEY        → con Connect attivo dev'essere la chiave della PIATTAFORMA (Anselmo)
+    //   STRIPE_CONNECTED_ACCOUNT → acct_... di FM (merchant: incassa, fattura, paga le fee Stripe)
+    //   PLATFORM_FEE_BPS         → commissione in punti base (default 300 = 3,00%)
+    //   FEE_BASE                 → "total" (default, su quanto paga il cliente) | "goods" (solo merce, IVA incl.) | "net" (merce senza IVA)
+    const connectedAccount = (Deno.env.get("STRIPE_CONNECTED_ACCOUNT") || "").trim();
+    const feeBps = Number(Deno.env.get("PLATFORM_FEE_BPS") ?? "300");
+    const feeBase = (Deno.env.get("FEE_BASE") || "total").toLowerCase();
+    let applicationFeeCents = 0;
+    if (connectedAccount && feeBps > 0) {
+      const base = feeBase === "goods" ? subtotal
+        : feeBase === "net" ? +(subtotal / 1.22).toFixed(2)
+        : total; // "total" = tutto ciò che paga il cliente (merce + spedizione, IVA incl.)
+      applicationFeeCents = Math.round((base * 100 * feeBps) / 10000);
+    }
+
     // Sessione Stripe Checkout
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       line_items: lineItems,
       customer_email: body.customer.email,
       success_url: `${shopUrl}/?order=success&ref=${externalNumber}`,
       cancel_url: `${shopUrl}/?order=cancelled`,
-      metadata: { order_id: order.id, external_number: externalNumber },
+      metadata: {
+        order_id: order.id,
+        external_number: externalNumber,
+        ...(applicationFeeCents > 0 ? { platform_fee_eur: (applicationFeeCents / 100).toFixed(2) } : {}),
+      },
       locale: "it",
-    });
+    };
+    if (connectedAccount && applicationFeeCents > 0) {
+      sessionParams.payment_intent_data = {
+        application_fee_amount: applicationFeeCents, // → incassata dalla piattaforma (Anselmo)
+        description: "Commissione servizio FM Design",
+        metadata: {
+          external_number: externalNumber,
+          commissione: "Commissione servizio FM Design",
+          fee_bps: String(feeBps),
+          fee_base: feeBase,
+        },
+      };
+    }
+    // direct charges: la sessione nasce SULL'account di FM (header Stripe-Account) con la chiave della piattaforma.
+    const session = connectedAccount
+      ? await stripe.checkout.sessions.create(sessionParams, { stripeAccount: connectedAccount })
+      : await stripe.checkout.sessions.create(sessionParams);
 
     await supa.from("orders").update({ stripe_session_id: session.id }).eq("id", order.id);
 
