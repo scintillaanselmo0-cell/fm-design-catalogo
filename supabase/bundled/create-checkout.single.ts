@@ -265,16 +265,53 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ===== Commissione piattaforma — Stripe Connect (direct charges) =====
+    // Si ATTIVA da sola solo quando FM è onboardato e STRIPE_CONNECTED_ACCOUNT è impostato.
+    // Finché non c'è, il checkout resta IDENTICO a oggi (account singolo) → negozio sempre operativo.
+    //   STRIPE_SECRET_KEY        → con Connect attivo dev'essere la chiave della PIATTAFORMA
+    //   STRIPE_CONNECTED_ACCOUNT → acct_... di FM (merchant: incassa, fattura, paga le fee Stripe)
+    //   PLATFORM_FEE_BPS         → commissione in punti base (default 300 = 3,00%)
+    //   FEE_BASE                 → "total" (default) | "goods" (merce, IVA incl.) | "net" (merce senza IVA)
+    const connectedAccount = (Deno.env.get("STRIPE_CONNECTED_ACCOUNT") || "").trim();
+    const feeBps = Number(Deno.env.get("PLATFORM_FEE_BPS") ?? "300");
+    const feeBase = (Deno.env.get("FEE_BASE") || "total").toLowerCase();
+    let applicationFeeCents = 0;
+    if (connectedAccount && feeBps > 0) {
+      const base = feeBase === "goods" ? subtotal
+        : feeBase === "net" ? +(subtotal / 1.22).toFixed(2)
+        : total;
+      applicationFeeCents = Math.round((base * 100 * feeBps) / 10000);
+    }
+
     // Sessione Stripe Checkout
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       line_items: lineItems,
       customer_email: body.customer.email,
       success_url: `${shopUrl}/?order=success&ref=${externalNumber}`,
       cancel_url: `${shopUrl}/?order=cancelled`,
-      metadata: { order_id: order.id, external_number: externalNumber },
+      metadata: {
+        order_id: order.id,
+        external_number: externalNumber,
+        ...(applicationFeeCents > 0 ? { platform_fee_eur: (applicationFeeCents / 100).toFixed(2) } : {}),
+      },
       locale: "it",
-    });
+    };
+    if (connectedAccount && applicationFeeCents > 0) {
+      sessionParams.payment_intent_data = {
+        application_fee_amount: applicationFeeCents,
+        description: "Commissione servizio FM Design",
+        metadata: {
+          external_number: externalNumber,
+          commissione: "Commissione servizio FM Design",
+          fee_bps: String(feeBps),
+          fee_base: feeBase,
+        },
+      };
+    }
+    const session = connectedAccount
+      ? await stripe.checkout.sessions.create(sessionParams, { stripeAccount: connectedAccount })
+      : await stripe.checkout.sessions.create(sessionParams);
 
     await supa.from("orders").update({ stripe_session_id: session.id }).eq("id", order.id);
 
