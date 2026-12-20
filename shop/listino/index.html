@@ -358,6 +358,10 @@ Promise.all([
     p.p = (p.sup==='weelko') ? (p.pf!=null?p.pf:p.p) : Math.round(p.p*110)/100;  // prezzo listino di default
     const o=ov[p.k];                                                            // prezzo/nota listino impostati a mano
     if(o!=null){ if(typeof o==='object'){ if(o.p!=null)p.p=o.p; if(o.suffix)p.n=p.n+' '+o.suffix; } else p.p=o; }
+    else { // fasce listino (solo prodotti SENZA prezzo a mano): 1-80€ +20%, 81-900€ invariati, 901€+ -10%, arrotondato all'euro
+      if(p.p<=80) p.p=Math.round(p.p*1.2);
+      else if(p.p>900) p.p=Math.round(p.p*0.9);
+    }
   });
   INDEX = data; buildChips(); applyFilters(); renderCartCount();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
