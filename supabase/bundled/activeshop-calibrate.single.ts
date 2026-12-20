@@ -1,31 +1,35 @@
 /**
  * activeshop-calibrate — DIAGNOSTICA (sola lettura).
  *
- * Misura le tariffe di spedizione REALI verso l'Italia a diversi pesi, così da calibrare
- * la tabella locale dello shop sui prezzi veri dell'account FM.
- * Per ogni peso: svuota il carrello → aggiunge 1 prodotto di quel peso → valuta EUR →
- * chiede la spedizione → prende il metodo più economico. NON crea ordini.
+ * Misura le tariffe di spedizione REALI di ActiveShop verso l'Italia, a diversi pesi e ZONE
+ * (Nord / Sud / Isole), per calibrare la tabella locale dello shop sui prezzi veri.
+ * Per ogni zona × peso: svuota il carrello → aggiunge 1 prodotto → valuta EUR →
+ * chiede la spedizione → prende il metodo piu' economico. NON crea ordini.
  *
  * Deploy (Dashboard → Edge Functions → nuova funzione "activeshop-calibrate" → incolla → Verify JWT OFF).
- * Secret: ACTIVESHOP_USER / ACTIVESHOP_PASS (già impostati).
- * Aprila nel browser:
- *   https://<project-ref>.supabase.co/functions/v1/activeshop-calibrate
- * Poi incolla il JSON in chat. (Eliminabile dopo.)
+ * Secret: ACTIVESHOP_USER / ACTIVESHOP_PASS (gia' impostati).
+ * Aprila:  https://<project-ref>.supabase.co/functions/v1/activeshop-calibrate
  */
 const HOST = "https://b2b.activeshop.com.pl";
 const STORE = "B2B_PL_pl";
 const BASE = `${HOST}/rest/${STORE}/V1`;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
-// Prodotti rappresentativi (in stock) scelti per peso
+// Prodotti ActiveShop rappresentativi (in stock) per peso
 const PROBES = [
-  { kg: 1, sku: "155344" },
-  { kg: 5, sku: "152217" },
-  { kg: 15, sku: "124716" },
-  { kg: 30, sku: "124724" },
-  { kg: 60, sku: "155376" },
+  { kg: 2, sku: "122351" },
+  { kg: 8, sku: "123744" },
+  { kg: 20, sku: "124577" },
+  { kg: 40, sku: "122678" },
+  { kg: 70, sku: "113558" },
+  { kg: 100, sku: "124725" },
 ];
-const ADDRESS = { firstname: "Mario", lastname: "Rossi", street: ["Via Roma", "42"], city: "Napoli", postcode: "80100", country_id: "IT", region: "NA", telephone: "0810000000" };
+// Destinazioni per zona
+const ADDRESSES = [
+  { zona: "nord",  a: { firstname: "M", lastname: "R", street: ["Via Dante", "7"], city: "Milano", postcode: "20121", country_id: "IT", region: "MI", telephone: "0200000000" } },
+  { zona: "sud",   a: { firstname: "M", lastname: "R", street: ["Corso Garibaldi", "1"], city: "Reggio Calabria", postcode: "89125", country_id: "IT", region: "RC", telephone: "0965000000" } },
+  { zona: "isole", a: { firstname: "M", lastname: "R", street: ["Via Roma", "1"], city: "Palermo", postcode: "90133", country_id: "IT", region: "PA", telephone: "0910000000" } },
+];
 
 function env(k: string): string {
   const v = (globalThis as any).Deno?.env?.get?.(k);
@@ -52,29 +56,26 @@ Deno.serve(async (req) => {
   try {
     const token = await api("/integration/customer/token", { username: env("ACTIVESHOP_USER"), password: env("ACTIVESHOP_PASS") });
     const quoteId = await api("/carts/mine", null, token);
-    await api("/activ-checkout/set-currency", { currencyCode: "EUR" }, token);
     for (const p of PROBES) {
-      try {
-        await clearCart(token);
-        await api("/carts/mine/items", { cartItem: { sku: p.sku, qty: 1, quote_id: quoteId } }, token);
-        await api("/activ-checkout/set-currency", { currencyCode: "EUR" }, token);
-        const methods = (await api("/carts/mine/estimate-shipping-methods", { address: ADDRESS }, token) || []).filter((m: any) => m.available);
-        const cheapest = methods.sort((a: any, b: any) => a.price_incl_tax - b.price_incl_tax)[0];
-        results.push({
-          peso_kg: p.kg, sku: p.sku,
-          corriere: cheapest ? cheapest.carrier_title : null,
-          spedizione_netto: cheapest ? cheapest.amount : null,
-          spedizione_ivato: cheapest ? cheapest.price_incl_tax : null,
-          tutti_i_metodi: methods.map((m: any) => ({ c: m.carrier_title, netto: m.amount, ivato: m.price_incl_tax })),
-        });
-      } catch (e) {
-        results.push({ peso_kg: p.kg, sku: p.sku, errore: String((e as Error).message) });
+      await clearCart(token);
+      await api("/carts/mine/items", { cartItem: { sku: p.sku, qty: 1, quote_id: quoteId } }, token);
+      await api("/activ-checkout/set-currency", { currencyCode: "EUR" }, token);
+      const row: any = { peso_kg: p.kg, sku: p.sku };
+      for (const dest of ADDRESSES) {
+        try {
+          const methods = (await api("/carts/mine/estimate-shipping-methods", { address: dest.a }, token) || []).filter((m: any) => m.available);
+          const cheapest = methods.sort((a: any, b: any) => a.price_incl_tax - b.price_incl_tax)[0];
+          row[dest.zona] = cheapest ? { ivato: cheapest.price_incl_tax, corriere: cheapest.carrier_title } : null;
+        } catch (e) {
+          row[dest.zona] = { errore: String((e as Error).message).slice(0, 120) };
+        }
       }
+      results.push(row);
     }
     await clearCart(token);
     out.ok = true;
     out.tariffe = results;
-    out.nota = "Nessun ordine creato. Incolla questo risultato in chat per calibrare la tabella.";
+    out.nota = "Nessun ordine creato. Prezzi IVA inclusa, corriere piu' economico per zona.";
   } catch (e) {
     out.ok = false;
     out.errore = String((e as Error).message);
