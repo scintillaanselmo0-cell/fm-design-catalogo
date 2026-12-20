@@ -39,11 +39,33 @@ let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
 
 // Spedizione Italia — tariffe REALI dell'account FM (calibrate via API), importi LORDI (IVA IT) per il PESO TOTALE
 // di una spedizione. 0-2kg 7,32€ | 2.01-10kg 10,98€ | 10.01-25kg 13,42€ | >25kg pallet Dachser 61€ base (approssimato).
-function shipItalyByWeight(kg: number): number {
-  if (kg <= 2) return 7.32;
-  if (kg <= 10) return 10.98;
-  if (kg <= 25) return 13.42;
-  return 61.00;
+// Zona di spedizione dal CAP/provincia: nord-centro, sud, isole.
+function shipZone(postcode?: string, province?: string): "nord" | "sud" | "isole" {
+  const prov = (province || "").toUpperCase().trim();
+  const isole = new Set(["AG","CL","CT","EN","ME","PA","RG","SR","TP","CA","NU","OR","SS","SU","VS","CI","OG","OT"]);
+  if (prov && isole.has(prov)) return "isole";
+  const c = parseInt((postcode || "").trim().slice(0, 2), 10);
+  if (!isNaN(c)) {
+    if (c >= 7 && c <= 9) return "isole";    // Sardegna 07-09
+    if (c >= 90 && c <= 98) return "isole";  // Sicilia 90-98
+    if (c >= 64 && c <= 89) return "sud";    // Abruzzo/Molise/Campania/Puglia/Basilicata/Calabria
+  }
+  return "nord"; // Nord-Centro (00-63 e resto)
+}
+
+// Spedizione per ARTICOLO, a fasce di peso (kg) × zona. Tariffe calibrate sulle
+// tariffe reali del corriere piu' economico. Il totale per fornitore e' la somma.
+function shipItemEur(kg: number, zone: "nord" | "sud" | "isole"): number {
+  const bands: Record<string, Array<[number, number]>> = {
+    nord:  [[10, 12], [25, 20], [45, 40], [65, 90], [90, 180], [130, 230]],
+    sud:   [[10, 14], [25, 25], [45, 45], [65, 150], [90, 310], [130, 390]],
+    isole: [[10, 22], [25, 45], [45, 75], [65, 175], [90, 335], [130, 430]],
+  };
+  const extra: Record<string, number> = { nord: 2.5, sud: 4, isole: 4.5 };
+  const T = bands[zone];
+  for (const [maxKg, price] of T) if (kg <= maxKg) return price;
+  const last = T[T.length - 1];
+  return last[1] + Math.ceil(kg - 130) * extra[zone];
 }
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
@@ -85,7 +107,7 @@ export function makeExternalNumber(): string {
  *   SHIPPING_FLAT_EUR         (opzionale — se >0 forza un forfait unico su tutto l'ordine, bypassa il calcolo per peso)
  *   SHIP_WEELKO_EUR           (opzionale, default 20 — forfait spedizione per i prodotti senza peso, es. Weelko)
  *
- * Spedizione (per fornitore): calcolo LOCALE per peso (shipItalyByWeight) — funzione pura, sicura in concorrenza
+ * Spedizione (per fornitore): calcolo LOCALE per articolo a fasce di peso × zona — funzione pura, sicura in concorrenza
  * e sempre uguale all'addebito Stripe. Il LIVE ActiveShop si usa solo per l'ordine reale (webhook).
  */
 
@@ -155,30 +177,21 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ---- Spedizione: calcolo LOCALE per peso, PER FORNITORE (= per spedizione). ----
-    // Funzione pura (nessuno stato condiviso): ogni cliente ha il proprio calcolo, anche in concorrenza,
-    // e l'importo mostrato coincide SEMPRE con quello addebitato su Stripe.
-    // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
-    // SHIP_WEELKO_EUR = forfait per i prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
+    // ---- Spedizione: per ARTICOLO, a fasce di peso × zona (dal CAP). ----
+    // Calcolo LOCALE e puro (sicuro in concorrenza): l'importo mostrato coincide con quello addebitato.
+    // Tariffe calibrate sulle tariffe reali del corriere piu' economico (Weelko; ActiveShop usa le stesse
+    // come interim prudente, in attesa della calibrazione dedicata). SHIPPING_FLAT_EUR (>0) forza un forfait.
     const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
-    const weelkoShip = Number(Deno.env.get("SHIP_WEELKO_EUR") ?? "20");
     let shipping = 0;
     if (flatOverride > 0) {
       shipping = flatOverride;
     } else {
-      const grp = new Map<string, { kg: number; hasW: boolean }>();
+      const zone = shipZone(body.shipping?.postcode, body.shipping?.province);
       for (const l of body.items) {
         const p = catalog.get(String(l.sku))!; // già validato sopra
-        const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
         const qty = Math.min(l.qty, p.s);
-        const g = grp.get(sup) ?? { kg: 0, hasW: false };
         const w = Number(p.w);
-        if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
-        grp.set(sup, g);
-      }
-      for (const [sup, g] of grp) {
-        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait
-        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
+        shipping += shipItemEur(isNaN(w) || w <= 0 ? 10 : w, zone) * qty;
       }
       shipping = +shipping.toFixed(2);
     }

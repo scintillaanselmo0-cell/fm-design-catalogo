@@ -35,12 +35,33 @@ let _cache: { at: number; map: Map<string, CatalogItem> } | null = null;
 // Spedizione Italia — tariffe REALI dell'account FM (calibrate via API ActiveShop), importi LORDI (IVA IT inclusa)
 // per il PESO TOTALE di una spedizione (per fornitore). GLS International fino a 25kg, poi pallet Dachser.
 // 0-2kg 7,32€ (6,00 netto) | 2.01-10kg 10,98€ (9,00) | 10.01-25kg 13,42€ (11,00) |
-// >25kg pallet 61,00€ (50,00 netto) base — approssimato per colli molto grandi (il pallet è riverificato dal fornitore).
-export function shipItalyByWeight(kg: number): number {
-  if (kg <= 2) return 7.32;
-  if (kg <= 10) return 10.98;
-  if (kg <= 25) return 13.42;
-  return 61.00;
+// Zona di spedizione dal CAP/provincia: nord-centro, sud, isole.
+export function shipZone(postcode?: string, province?: string): "nord" | "sud" | "isole" {
+  const prov = (province || "").toUpperCase().trim();
+  const isole = new Set(["AG","CL","CT","EN","ME","PA","RG","SR","TP","CA","NU","OR","SS","SU","VS","CI","OG","OT"]);
+  if (prov && isole.has(prov)) return "isole";
+  const c = parseInt((postcode || "").trim().slice(0, 2), 10);
+  if (!isNaN(c)) {
+    if (c >= 7 && c <= 9) return "isole";    // Sardegna 07-09
+    if (c >= 90 && c <= 98) return "isole";  // Sicilia 90-98
+    if (c >= 64 && c <= 89) return "sud";    // Abruzzo/Molise/Campania/Puglia/Basilicata/Calabria
+  }
+  return "nord"; // Nord-Centro (00-63 e resto)
+}
+
+// Spedizione per ARTICOLO, a fasce di peso (kg) × zona. Tariffe calibrate sulle
+// tariffe reali del corriere piu' economico. Il totale per fornitore e' la somma.
+export function shipItemEur(kg: number, zone: "nord" | "sud" | "isole"): number {
+  const bands: Record<string, Array<[number, number]>> = {
+    nord:  [[10, 12], [25, 20], [45, 40], [65, 90], [90, 180], [130, 230]],
+    sud:   [[10, 14], [25, 25], [45, 45], [65, 150], [90, 310], [130, 390]],
+    isole: [[10, 22], [25, 45], [45, 75], [65, 175], [90, 335], [130, 430]],
+  };
+  const extra: Record<string, number> = { nord: 2.5, sud: 4, isole: 4.5 };
+  const T = bands[zone];
+  for (const [maxKg, price] of T) if (kg <= maxKg) return price;
+  const last = T[T.length - 1];
+  return last[1] + Math.ceil(kg - 130) * extra[zone];
 }
 
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {

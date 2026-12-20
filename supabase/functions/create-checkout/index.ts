@@ -18,7 +18,7 @@
  *   FEE_BASE                  (opzionale, default "total" — base di calcolo: total | goods | net)
  *   NB: con Connect attivo, STRIPE_SECRET_KEY dev'essere la chiave della PIATTAFORMA, non di FM.
  *
- * Spedizione (per fornitore = per spedizione): calcolo LOCALE per peso (shipItalyByWeight in _shared/util.ts).
+ * Spedizione (per fornitore = per spedizione): calcolo LOCALE per articolo a fasce di peso × zona (shipItemEur/shipZone in _shared/util.ts).
  *   Funzione pura, senza stato condiviso → sicura in concorrenza e sempre uguale all'addebito Stripe.
  *   Il calcolo LIVE di ActiveShop si usa SOLO per l'ordine reale (webhook, uno alla volta), non al checkout.
  *   - Weelko (senza peso): forfait SHIP_WEELKO_EUR.
@@ -26,7 +26,7 @@
  */
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10?target=deno";
-import { CORS, json, env, loadCatalog, makeExternalNumber, shipItalyByWeight } from "../_shared/util.ts";
+import { CORS, json, env, loadCatalog, makeExternalNumber, shipZone, shipItemEur } from "../_shared/util.ts";
 
 interface CartLine { sku: string; qty: number; }
 interface Body {
@@ -94,30 +94,21 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ---- Spedizione: calcolo LOCALE per peso, PER FORNITORE (= per spedizione). ----
-    // Funzione pura (nessuno stato condiviso): ogni cliente ha il proprio calcolo, anche in concorrenza,
-    // e l'importo mostrato coincide SEMPRE con quello addebitato su Stripe.
-    // SHIPPING_FLAT_EUR (>0) forza un forfait unico su tutto l'ordine (override/kill-switch).
-    // SHIP_WEELKO_EUR = forfait per i prodotti senza peso (Weelko) finché non arrivano le tariffe reali.
+    // ---- Spedizione: per ARTICOLO, a fasce di peso × zona (dal CAP). ----
+    // Calcolo LOCALE e puro (sicuro in concorrenza): l'importo mostrato coincide con quello addebitato.
+    // Tariffe calibrate sulle tariffe reali del corriere piu' economico (Weelko; ActiveShop usa le stesse
+    // come interim prudente, in attesa della calibrazione dedicata). SHIPPING_FLAT_EUR (>0) forza un forfait.
     const flatOverride = Number(Deno.env.get("SHIPPING_FLAT_EUR") ?? "0");
-    const weelkoShip = Number(Deno.env.get("SHIP_WEELKO_EUR") ?? "20");
     let shipping = 0;
     if (flatOverride > 0) {
       shipping = flatOverride;
     } else {
-      const grp = new Map<string, { kg: number; hasW: boolean }>();
+      const zone = shipZone(body.shipping?.postcode, body.shipping?.province);
       for (const l of body.items) {
         const p = catalog.get(String(l.sku))!; // già validato sopra
-        const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
         const qty = Math.min(l.qty, p.s);
-        const g = grp.get(sup) ?? { kg: 0, hasW: false };
         const w = Number(p.w);
-        if (!isNaN(w) && w > 0) { g.kg += w * qty; g.hasW = true; }
-        grp.set(sup, g);
-      }
-      for (const [sup, g] of grp) {
-        if (sup !== "activeshop" && !g.hasW) shipping += weelkoShip; // fornitore senza peso (Weelko) → forfait
-        else shipping += shipItalyByWeight(g.kg);                    // tariffa Italia per peso
+        shipping += shipItemEur(isNaN(w) || w <= 0 ? 10 : w, zone) * qty;
       }
       shipping = +shipping.toFixed(2);
     }
