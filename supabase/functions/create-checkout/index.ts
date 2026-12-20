@@ -201,7 +201,7 @@ Deno.serve(async (req) => {
             method: "POST",
             headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
             body: JSON.stringify({
-              from: "FM Design Shop <onboarding@resend.dev>", to: [adminEmail],
+              from: (Deno.env.get("SHOP_FROM") || "FM Design Shop <onboarding@resend.dev>"), to: [adminEmail],
               subject: `Nuovo preventivo salvato ${externalNumber} — ${total} EUR`,
               text: `Un cliente ha salvato un preventivo (possibile lead).\n\nNumero: ${externalNumber}\nCliente: ${body.customer.email}\nTotale: ${eur(total)}\n\nPRODOTTI:\n${txt}\n\nLink: ${resumeUrl}`,
             }),
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
     if (connectedAccount && applicationFeeCents > 0) {
       sessionParams.payment_intent_data = {
         application_fee_amount: applicationFeeCents, // → incassata dalla piattaforma (Anselmo)
-        description: "Commissione servizio FM Design",
+        description: `Ordine ${externalNumber}`,
         metadata: {
           external_number: externalNumber,
           commissione: "Commissione servizio FM Design",

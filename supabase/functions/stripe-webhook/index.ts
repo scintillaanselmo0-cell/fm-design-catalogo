@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
             method: "POST",
             headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
             body: JSON.stringify({
-              from: "FM Design Shop <onboarding@resend.dev>",
+              from: (Deno.env.get("SHOP_FROM") || "FM Design Shop <onboarding@resend.dev>"),
               to: [adminEmail],
               subject: `Nuovo ordine ${order.external_number} — ${order.total_eur} EUR${nShipments > 1 ? " (MISTO)" : ""}`,
               html: adminHtml,
