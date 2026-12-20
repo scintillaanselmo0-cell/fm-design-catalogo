@@ -64,6 +64,18 @@ export function shipItemEur(kg: number, zone: "nord" | "sud" | "isole"): number 
   return last[1] + Math.ceil(kg - 130) * extra[zone];
 }
 
+// ActiveShop (Polonia): spedizione per ARTICOLO a FASCE DI PESO, tariffa UNICA NAZIONALE
+// (misurata reale: identica per nord/sud/isole). GLS fino a ~25kg, poi Dachser.
+export function shipActiveEur(kg: number): number {
+  if (kg <= 2) return 8;
+  if (kg <= 10) return 11;
+  if (kg <= 25) return 14;
+  if (kg <= 45) return 62;
+  if (kg <= 75) return 125;
+  if (kg <= 110) return 248;
+  return 248 + Math.ceil(kg - 110) * 4;
+}
+
 export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
   if (_cache && Date.now() - _cache.at < 5 * 60_000) return _cache.map;
   const res = await fetch(CATALOG_URL, { headers: { "cache-control": "no-cache" } });

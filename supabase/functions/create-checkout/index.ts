@@ -26,7 +26,7 @@
  */
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10?target=deno";
-import { CORS, json, env, loadCatalog, makeExternalNumber, shipZone, shipItemEur } from "../_shared/util.ts";
+import { CORS, json, env, loadCatalog, makeExternalNumber, shipZone, shipItemEur, shipActiveEur } from "../_shared/util.ts";
 
 interface CartLine { sku: string; qty: number; }
 interface Body {
@@ -108,7 +108,10 @@ Deno.serve(async (req) => {
         const p = catalog.get(String(l.sku))!; // già validato sopra
         const qty = Math.min(l.qty, p.s);
         const w = Number(p.w);
-        shipping += shipItemEur(isNaN(w) || w <= 0 ? 10 : w, zone) * qty;
+        const kg = isNaN(w) || w <= 0 ? 10 : w;
+        const sup = p.sup && p.sup !== "" ? p.sup : "activeshop";
+        const unit = sup === "weelko" ? shipItemEur(kg, zone) : shipActiveEur(kg);
+        shipping += unit * qty;
       }
       shipping = +shipping.toFixed(2);
     }
