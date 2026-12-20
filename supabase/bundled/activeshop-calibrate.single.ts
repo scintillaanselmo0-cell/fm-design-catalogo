@@ -45,8 +45,14 @@ async function api(path: string, body: unknown, token?: string, method = "POST")
   return text ? JSON.parse(text) : null;
 }
 async function clearCart(token: string) {
-  const items = await api("/carts/mine/items", null, token, "GET");
-  for (const it of items || []) if (it?.item_id != null) await api(`/carts/mine/items/${it.item_id}`, null, token, "DELETE");
+  try {
+    const items = await api("/carts/mine/items", null, token, "GET");
+    for (const it of items || []) {
+      if (it?.item_id != null) {
+        try { await api(`/carts/mine/items/${it.item_id}`, null, token, "DELETE"); } catch (_) { /* gia' rimosso */ }
+      }
+    }
+  } catch (_) { /* carrello gia' vuoto o non leggibile */ }
 }
 
 Deno.serve(async (req) => {
@@ -57,18 +63,22 @@ Deno.serve(async (req) => {
     const token = await api("/integration/customer/token", { username: env("ACTIVESHOP_USER"), password: env("ACTIVESHOP_PASS") });
     const quoteId = await api("/carts/mine", null, token);
     for (const p of PROBES) {
-      await clearCart(token);
-      await api("/carts/mine/items", { cartItem: { sku: p.sku, qty: 1, quote_id: quoteId } }, token);
-      await api("/activ-checkout/set-currency", { currencyCode: "EUR" }, token);
       const row: any = { peso_kg: p.kg, sku: p.sku };
-      for (const dest of ADDRESSES) {
-        try {
-          const methods = (await api("/carts/mine/estimate-shipping-methods", { address: dest.a }, token) || []).filter((m: any) => m.available);
-          const cheapest = methods.sort((a: any, b: any) => a.price_incl_tax - b.price_incl_tax)[0];
-          row[dest.zona] = cheapest ? { ivato: cheapest.price_incl_tax, corriere: cheapest.carrier_title } : null;
-        } catch (e) {
-          row[dest.zona] = { errore: String((e as Error).message).slice(0, 120) };
+      try {
+        await clearCart(token);
+        await api("/carts/mine/items", { cartItem: { sku: p.sku, qty: 1, quote_id: quoteId } }, token);
+        await api("/activ-checkout/set-currency", { currencyCode: "EUR" }, token);
+        for (const dest of ADDRESSES) {
+          try {
+            const methods = (await api("/carts/mine/estimate-shipping-methods", { address: dest.a }, token) || []).filter((m: any) => m.available);
+            const cheapest = methods.sort((a: any, b: any) => a.price_incl_tax - b.price_incl_tax)[0];
+            row[dest.zona] = cheapest ? { ivato: cheapest.price_incl_tax, corriere: cheapest.carrier_title } : null;
+          } catch (e) {
+            row[dest.zona] = { errore: String((e as Error).message).slice(0, 120) };
+          }
         }
+      } catch (e) {
+        row.errore = String((e as Error).message).slice(0, 150);
       }
       results.push(row);
     }
