@@ -47,9 +47,13 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:rg
 .vetrina:hover{opacity:1}
 
 /* ---- Filtri ---- */
-.filters{max-width:var(--maxw);margin:0 auto;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;
+.filters{max-width:var(--maxw);margin:0 auto;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--gold) transparent;cursor:grab;user-select:none;
   padding-block:14px 10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.filters::-webkit-scrollbar{display:none}
+.filters:active{cursor:grabbing}
+.filters .chip{cursor:pointer}
+.filters::-webkit-scrollbar{height:6px}
+.filters::-webkit-scrollbar-thumb{background:var(--gold);border-radius:3px}
+.filters::-webkit-scrollbar-track{background:transparent}
 .chip{flex-shrink:0;background:transparent;border:1.5px solid var(--line2);padding:8px 15px;font-size:10px;letter-spacing:2px;font-weight:700;text-transform:uppercase;color:var(--black);opacity:.7;white-space:nowrap;transition:all .18s}
 .chip:hover{opacity:1}
 .chip.on{background:var(--black);color:var(--white);border-color:var(--black);opacity:1}
@@ -711,6 +715,37 @@ function openCheckout(){
 }
 
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ document.querySelector(".ov")?.remove(); document.querySelector(".drawer")?.remove(); document.querySelector(".scrim")?.remove(); document.body.style.overflow=""; }});
+</script>
+
+<script>
+/* Scorrimento orizzontale della barra sezioni con mouse (rotella + trascinamento) */
+(function(){
+  var f=document.getElementById('chips'); if(!f) return;
+  f.addEventListener('wheel',function(e){
+    if(f.scrollWidth<=f.clientWidth) return;
+    var d=Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX;
+    if(!d) return;
+    f.scrollLeft+=d; e.preventDefault();
+  },{passive:false});
+  var down=false,moved=false,sx=0,sl=0;
+  f.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='touch') return;
+    down=true;moved=false;sx=e.clientX;sl=f.scrollLeft;
+    try{f.setPointerCapture(e.pointerId);}catch(_){}
+  });
+  f.addEventListener('pointermove',function(e){
+    if(!down) return;
+    var dx=e.clientX-sx;
+    if(Math.abs(dx)>4) moved=true;
+    f.scrollLeft=sl-dx;
+  });
+  function end(){ down=false; }
+  f.addEventListener('pointerup',end);
+  f.addEventListener('pointercancel',end);
+  f.addEventListener('click',function(e){
+    if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; }
+  },true);
+})();
 </script>
 
 </body>
