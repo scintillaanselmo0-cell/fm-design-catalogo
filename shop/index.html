@@ -316,7 +316,11 @@ let cat="", query="", onlyStock=false, sort="rel";
 const detailCache={};
 let cart = loadCart();
 
-fetch("shop-data/index.json").then(r=>r.json()).then(data=>{
+Promise.all([
+  fetch("shop-data/index.json").then(r=>r.json()),
+  fetch("shop-data/site-overrides.json").then(r=>r.json()).catch(()=>({}))   // prezzi sito = listino -10% (tranne <=20€)
+]).then(([data,sov])=>{
+  data.forEach(p=>{ const o=sov[p.k]; if(o!=null) p.p=o; });
   INDEX = data; buildChips(); applyFilters(); renderCartCount(); maybeResumeQuote();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
 

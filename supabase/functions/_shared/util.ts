@@ -3,6 +3,9 @@
 export const CATALOG_URL =
   "https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop/shop-data/index.json";
 
+export const SITE_OVERRIDES_URL =
+  "https://scintillaanselmo0-cell.github.io/fm-design-catalogo/shop/shop-data/site-overrides.json";
+
 export const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -45,6 +48,13 @@ export async function loadCatalog(): Promise<Map<string, CatalogItem>> {
   const res = await fetch(CATALOG_URL, { headers: { "cache-control": "no-cache" } });
   if (!res.ok) throw new Error(`Catalogo non raggiungibile: ${res.status}`);
   const arr = await res.json() as CatalogItem[];
+  // Prezzi SITO: site-overrides.json (prezzo listino -10%, tranne <=20€). L'importo addebitato segue questo file.
+  let siteOv: Record<string, number> = {};
+  try {
+    const r2 = await fetch(SITE_OVERRIDES_URL, { headers: { "cache-control": "no-cache" } });
+    if (r2.ok) siteOv = await r2.json() as Record<string, number>;
+  } catch (_) { /* fallback: prezzo da catalogo */ }
+  for (const x of arr) { const o = siteOv[String(x.k)]; if (o != null) x.p = o; }
   const map = new Map(arr.map((x) => [String(x.k), x]));
   _cache = { at: Date.now(), map };
   return map;
