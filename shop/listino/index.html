@@ -352,9 +352,11 @@ let cart = loadCart();
 
 Promise.all([
   fetch("../shop-data/index.json").then(r=>r.json()),
-  fetch("../shop-data/listino-overrides.json").then(r=>r.json()).catch(()=>({}))
-]).then(([data,ov])=>{
+  fetch("../shop-data/listino-overrides.json").then(r=>r.json()).catch(()=>({})),
+  fetch("../shop-data/cat-overrides.json").then(r=>r.json()).catch(()=>({}))   // riassegnazione categoria per SKU (sopravvive alla sincro)
+]).then(([data,ov,cov])=>{
   data.forEach(p=>{
+    const nc=cov[p.k]; if(nc) p.c=nc;                                          // categoria corretta a mano
     p.p = (p.sup==='weelko') ? (p.pf!=null?p.pf:p.p) : Math.round(p.p*110)/100;  // prezzo listino di default
     const o=ov[p.k];                                                            // prezzo/nota listino impostati a mano
     if(o!=null){ if(typeof o==='object'){ if(o.p!=null)p.p=o.p; if(o.suffix)p.n=p.n+' '+o.suffix; } else p.p=o; }

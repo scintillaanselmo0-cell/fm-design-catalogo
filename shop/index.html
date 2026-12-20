@@ -318,9 +318,10 @@ let cart = loadCart();
 
 Promise.all([
   fetch("shop-data/index.json").then(r=>r.json()),
-  fetch("shop-data/site-overrides.json").then(r=>r.json()).catch(()=>({}))   // prezzi sito = listino -10% (tranne <=20€)
-]).then(([data,sov])=>{
-  data.forEach(p=>{ const o=sov[p.k]; if(o!=null) p.p=o; });
+  fetch("shop-data/site-overrides.json").then(r=>r.json()).catch(()=>({})),  // prezzi sito = listino -10% (tranne <=20€)
+  fetch("shop-data/cat-overrides.json").then(r=>r.json()).catch(()=>({}))    // riassegnazione categoria per SKU (sopravvive alla sincro)
+]).then(([data,sov,cov])=>{
+  data.forEach(p=>{ const o=sov[p.k]; if(o!=null) p.p=o; const nc=cov[p.k]; if(nc) p.c=nc; });
   INDEX = data; buildChips(); applyFilters(); renderCartCount(); maybeResumeQuote();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
 
