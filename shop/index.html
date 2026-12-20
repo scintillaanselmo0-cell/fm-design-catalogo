@@ -164,6 +164,12 @@ main{max-width:var(--maxw);margin:0 auto;
 .co-field input:focus{border-color:var(--black)}
 .co-check{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;cursor:pointer;user-select:none;padding:4px 0}
 .co-check input{width:16px;height:16px;accent-color:var(--black)}
+.co-policy{align-items:flex-start;line-height:1.4}
+.co-policy a{color:#8a6d35;text-decoration:underline;font-weight:700}
+.shop-foot{border-top:1.5px solid var(--line2);margin-top:30px;padding:26px max(16px,env(safe-area-inset-left,0px)) 40px}
+.shop-foot .fin{max-width:var(--maxw);margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.shop-foot a{text-decoration:none;font-weight:700;color:var(--black)}
+.shop-foot a:hover{color:var(--gold)}
 .co-err{color:#a23a2a;font-size:12.5px;font-weight:600}
 @media(max-width:720px){
   .ov-grid{grid-template-columns:1fr}
@@ -288,6 +294,13 @@ main{max-width:var(--maxw);margin:0 auto;
   <div class="sentinel" id="sentinel"></div>
   <div class="empty" id="empty" hidden>Nessun prodotto trovato</div>
 </main>
+
+<footer class="shop-foot">
+  <div class="fin">
+    <span>© FM Design · Forniture professionali</span>
+    <a href="resi/">Resi e Rimborsi →</a>
+  </div>
+</footer>
 
 <script>
 const EUR = n => "€ " + n.toFixed(2).replace(".", ",");
@@ -607,6 +620,7 @@ function openCheckout(){
             <div class="co-field"><label>PEC</label><input name="pec"></div>
           </div>
         </div>
+        <label class="co-check co-policy"><input type="checkbox" id="co-policy"> Ho letto e accetto la <a href="resi/" target="_blank" rel="noopener">policy resi e rimborsi</a> — <b>video di apertura del pacco obbligatorio</b>.</label>
         <div class="co-err" id="co-err" hidden></div>
         <button class="addbig" type="submit" id="co-submit">Calcola spedizione</button>
         <div class="ship-note">Spedizione calcolata in base all'indirizzo. Pagamento sicuro con Stripe.</div>
@@ -618,6 +632,7 @@ function openCheckout(){
   ov.querySelector(".ovclose").onclick=close;
   ov.onclick=e=>{if(e.target===ov)close();};
   const inv=ov.querySelector("#co-inv"), fiscal=ov.querySelector("#co-fiscal");
+  const policy=ov.querySelector("#co-policy");
   inv.onchange=()=>{fiscal.hidden=!inv.checked;};
   const form=ov.querySelector("#co-form"), err=ov.querySelector("#co-err"), btn=ov.querySelector("#co-submit"), summary=ov.querySelector("#co-summary");
   const SPIN='<span class="spin"></span>';
@@ -628,6 +643,7 @@ function openCheckout(){
       customer:{email:g("email"),first:g("first"),last:g("last"),phone:g("phone")},
       shipping:{street:g("street"),city:g("city"),postcode:g("postcode"),province:g("province"),country:"IT"},
       wants_invoice:inv.checked,
+      policy_accepted:policy.checked,
       fiscal:inv.checked?{company:g("company"),vat:g("vat"),tax_code:g("tax_code"),sdi:g("sdi"),pec:g("pec")}:undefined
     };
   };
@@ -639,6 +655,7 @@ function openCheckout(){
   // STEP 1 — calcola la spedizione (rotellina) e mostra il riepilogo
   form.onsubmit=async(e)=>{
     e.preventDefault();
+    if(!policy.checked){ err.textContent="Per procedere devi accettare la policy resi e rimborsi (video di apertura del pacco obbligatorio)."; err.hidden=false; policy.focus(); return; }
     err.hidden=true; btn.disabled=true; btn.innerHTML=SPIN+"Calcolo spedizione…";
     try{
       const payload=buildPayload();

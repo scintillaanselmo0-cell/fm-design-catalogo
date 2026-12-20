@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Resi e Rimborsi · FM Design</title>
+<meta name="description" content="Policy resi e rimborsi FM Design: condizioni, obbligo del video di apertura del pacco e casi ammessi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600&family=Barlow+Condensed:wght@700;800&display=swap">
+<style>
+:root{
+  --bg:#b8b8b8; --black:#111111; --white:#f5f5f5; --gold:#c8a96e; --card:#c7c7c7;
+  --line:rgba(17,17,17,.15); --line2:rgba(17,17,17,.3); --muted:rgba(17,17,17,.6);
+  --maxw:860px; color-scheme:light;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--black);-webkit-font-smoothing:antialiased;overflow-x:hidden;line-height:1.55}
+a{color:inherit}
+.wrap{max-width:var(--maxw);margin:0 auto;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+
+/* Header */
+header{border-bottom:1.5px solid var(--line2);background:var(--bg);position:sticky;top:0;z-index:5}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:16px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none}
+.brand .logo{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:1px}
+.brand .tag{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:#111;background:var(--gold);padding:3px 8px}
+.back{font-size:10px;letter-spacing:2px;font-weight:700;text-transform:uppercase;text-decoration:none;border:1.5px solid var(--line2);padding:9px 14px;white-space:nowrap;transition:all .18s}
+.back:hover{background:var(--black);color:var(--white);border-color:var(--black)}
+
+/* Titolo */
+.head{padding-block:48px 10px}
+.kicker{font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--gold)}
+h1{font-family:'Bebas Neue',sans-serif;font-size:clamp(46px,10vw,76px);letter-spacing:1px;line-height:.95;margin-top:6px}
+.lead{font-size:16px;color:var(--muted);max-width:640px;margin-top:14px}
+.updated{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-top:18px}
+
+/* Blocchi regola */
+.rules{display:flex;flex-direction:column;gap:18px;padding-block:34px 10px}
+.rule{background:var(--card);border-left:5px solid var(--gold);padding:24px 24px 22px}
+.rule .n{font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--gold);line-height:1}
+.rule h2{font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin:6px 0 10px}
+.rule p{font-size:15px;color:#1a1a1a}
+.rule p + p{margin-top:9px}
+.warn{background:#2a1512;border-left-color:#c0392b;color:#f3e8e6}
+.warn .n,.warn h2{color:#e67a6a}
+.warn p{color:#f0ddd9}
+strong{font-weight:600}
+
+/* Come procedere */
+.sec{padding-block:30px 6px}
+.sec h3{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:#111;border-bottom:1.5px solid var(--line2);padding-bottom:9px;margin-bottom:16px}
+ol.steps{list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:13px}
+ol.steps li{counter-increment:s;position:relative;padding-left:40px;font-size:15px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:-1px;width:26px;height:26px;background:var(--black);color:var(--white);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.note{font-size:13.5px;color:var(--muted);background:rgba(17,17,17,.05);border:1px solid var(--line);padding:14px 16px;margin-top:20px}
+
+footer{border-top:1.5px solid var(--line2);margin-top:44px;padding-block:26px 40px}
+footer .f{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+footer a{text-decoration:none;font-weight:700}
+footer a:hover{color:#111}
+
+@media(max-width:560px){ .head{padding-block:34px 6px} .rule{padding:20px} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="../"><span class="logo">FM Design</span><span class="tag">SHOP</span></a>
+    <a class="back" href="../">← Torna allo shop</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="head">
+    <div class="kicker">Condizioni di acquisto</div>
+    <h1>Resi e<br>Rimborsi</h1>
+    <p class="lead">Per garantire trasparenza e tutelare sia il cliente sia FM Design, i resi e i rimborsi sono regolati dalle condizioni qui sotto. Effettuando un ordine dichiari di averle lette e accettate.</p>
+    <div class="updated">Ultimo aggiornamento · 20/12/2026</div>
+  </div>
+
+  <div class="rules">
+
+    <div class="rule warn">
+      <div class="n">01</div>
+      <h2>Video di apertura del pacco obbligatorio</h2>
+      <p>È <strong>obbligatorio registrare un video continuo e senza interruzioni mentre si apre il pacco</strong>, a partire dall'imballo ancora integro e sigillato. Il video è l'unica prova valida per i prodotti che risultano difettosi o danneggiati.</p>
+      <p><strong>Senza il video della fase di apertura iniziale non sarà possibile effettuare alcun rimborso o sostituzione</strong>, in nessun caso.</p>
+    </div>
+
+    <div class="rule">
+      <div class="n">02</div>
+      <h2>Casi in cui il reso/rimborso è ammesso</h2>
+      <p>Resi e rimborsi sono possibili <strong>esclusivamente</strong> se il prodotto ricevuto è:</p>
+      <p>· <strong>errato</strong> (diverso da quello ordinato), oppure<br>· <strong>difettoso, rotto o danneggiato</strong>.</p>
+      <p>Non sono ammessi resi o rimborsi per ripensamento, cambio di idea, scelta errata del cliente o prodotti integri e conformi all'ordine.</p>
+    </div>
+
+  </div>
+
+  <div class="sec">
+    <h3>Come richiedere un reso o rimborso</h3>
+    <ol class="steps">
+      <li>Conserva il <strong>video integrale di apertura</strong> del pacco (imballo sigillato → prodotto estratto).</li>
+      <li>Contattaci il prima possibile dal canale con cui hai ordinato, indicando il <strong>numero d'ordine</strong>.</li>
+      <li>Allega il <strong>video di apertura</strong> e, se utile, delle foto che mostrino il difetto o l'errore.</li>
+      <li>Verificata la segnalazione, procederemo con la <strong>sostituzione o il rimborso</strong> del prodotto.</li>
+    </ol>
+    <div class="note">Senza il video di apertura la richiesta non potrà essere accolta, anche se il prodotto è effettivamente difettoso o errato. Ti consigliamo quindi di avviare la registrazione <strong>prima</strong> di toccare l'imballo.</div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap f">
+    <span>© FM Design · Forniture professionali</span>
+    <a href="../">Torna allo shop →</a>
+  </div>
+</footer>
+
+</body>
+</html>
