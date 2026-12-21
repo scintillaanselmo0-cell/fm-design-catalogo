@@ -350,6 +350,10 @@ let cat="", query="", onlyStock=false, sort="rel";
 const detailCache={};
 let cart = loadCart();
 
+// Ritocco globale del LISTINO RAPPRESENTANTI applicato al prezzo finale di OGNI prodotto.
+// 1.06 = +6%. Per cambiare l'aumento modifica solo questo numero; 1.00 = nessun ritocco.
+const LISTINO_UPLIFT = 1.06;
+
 Promise.all([
   fetch("../shop-data/index.json").then(r=>r.json()),
   fetch("../shop-data/listino-overrides.json").then(r=>r.json()).catch(()=>({})),
@@ -364,6 +368,7 @@ Promise.all([
       if(p.p<=80) p.p=Math.round(p.p*1.2);
       else if(p.p>900) p.p=Math.round(p.p*0.9);
     }
+    p.p = Math.round(p.p * LISTINO_UPLIFT);   // ritocco globale listino rappresentanti (+6%), arrotondato all'euro
   });
   INDEX = data; buildChips(); applyFilters(); renderCartCount();
 }).catch(()=>{ el("grid").innerHTML=""; el("empty").hidden=false; el("empty").textContent="Impossibile caricare il catalogo"; });
