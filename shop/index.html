@@ -415,7 +415,13 @@ async function openProduct(idx){
       const m={}; arr.forEach(x=>m[x.k]=x); detailCache[slug]=m;
     }catch{ detailCache[slug]={}; }
   }
-  const full = detailCache[slug][idx.k] || {k:idx.k,n:idx.n,b:idx.b,p:idx.p,s:idx.s,imgs:idx.i?[idx.i]:[],d:""};
+  const det = detailCache[slug][idx.k] || {};
+  // Prezzo, nome, marca e stock vengono SEMPRE da INDEX (con override applicati): fonte di verità.
+  // Dal file di dettaglio prendiamo solo foto, descrizione, EAN e peso.
+  const full = Object.assign({}, det, {
+    k:idx.k, n:idx.n, b:idx.b, p:idx.p, s:idx.s,
+    imgs:(det.imgs&&det.imgs.length)?det.imgs:(idx.i?[idx.i]:[])
+  });
   renderProduct(full);
 }
 
